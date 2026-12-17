@@ -88,7 +88,7 @@ The page is untrusted: a website or an email can try to give the agent orders (*
   Each prompt offers *Allow*, *Allow for this task*, *Always on this site* or *Deny*.
 - **Blocked sites.** The agent can't open, read or act on them (your bank, for example). An *act only on* list makes every other site read-only.
 - **Page dialogs.** An "Are you sure?" pop-up from the site waits for your answer too; plain alerts are closed by the agent.
-- **Card numbers** in page text and card fields are masked (`•••• 1111`) before anything reaches the model. Password values are never sent.
+- **Card numbers** in page text and card fields are masked (`•••• 1111`) before anything reaches the model; password and CVV values are never sent. In screenshots, card fields are drawn as dots, card numbers in the text are covered, and the card frames of payment providers (Stripe, Adyen, PayPal…) are covered whole. Results of scripts the agent runs (`run_js`) are cleaned the same way and the values of password, card and CVV fields are cut out of them — best effort, since a script is code; *Strict* asks before every script.
 - **Budget.** A $ limit per task — the agent asks before spending more.
 - The agent can only work while the panel is open, and **Esc** stops it at once, mid-action.
 

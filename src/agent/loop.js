@@ -1,7 +1,7 @@
 // The agent loop: model ↔ tools, cost accounting, context economy.
 import { complete } from './llm.js';
 import { costOf, addCost, fmtUsd } from './cost.js';
-import { siteRule, hostOf, actionRisk, maskCards } from './guard.js';
+import { siteRule, hostOf, actionRisk, maskCards, redactSecrets } from './guard.js';
 import { renderDiff, renderFull } from './diff.js';
 import { SYSTEM_PROMPT, TOOLS, taskMessage, COMPACT_PROMPT } from './prompt.js';
 import { Browser, StopError } from './browser.js';
@@ -194,7 +194,8 @@ export class Agent {
     if (forceFull || full) out = { text: 'PAGE STATE:\n' + renderFull(s), full: true };
     else out = renderDiff(this.lastState, s);
     this.lastState = s;
-    return out.text;
+    // after a script has run: a secret it put into the page (title, text) stays cut out
+    return this.secretsSeen?.size ? redactSecrets(out.text, [...this.secretsSeen]) : out.text;
   }
 
   // ---- run -------------------------------------------------------------------
@@ -251,6 +252,12 @@ export class Agent {
         const results = [];
         // each reply is committed at once, so a stop mid-batch keeps the results of calls that already ran
         const reply = (tc, content) => {
+          // after a script has run, secret values it could have put into the page stay cut out of every result
+          if (this.secretsSeen?.size) {
+            const s = [...this.secretsSeen];
+            if (typeof content === 'string') content = redactSecrets(content, s);
+            else if (Array.isArray(content)) content = content.map((p) => (p?.type === 'text' ? { ...p, text: redactSecrets(p.text, s) } : p));
+          }
           const m = { role: 'tool', tool_call_id: tc.id, content };
           this.messages.push(m);
           results.push({ tc, m });
@@ -656,19 +663,32 @@ export class Agent {
       return 'ERROR: the user declined running this script — do not retry it; ask_user or continue another way';
     }
     const timeout = Math.min(Math.max(Number(timeout_ms) || 30000, 1000), 300000);
+    // password / card / CVC values are cut out of what the script returns and of the page state
+    // after it (a script may put a value into the title or the URL): the values seen before this
+    // script, after it, and in earlier scripts of this agent (one may stash a value for a later one)
+    const secrets = (this.secretsSeen ||= new Set());
+    const grab = async () => {
+      const v = await this.browser.page('secretValues').catch(() => null);
+      if (Array.isArray(v)) for (const s of v) secrets.add(s);
+      return Array.isArray(v);
+    };
+    // without the values the result can't be cleaned: don't run the script at all
+    if (!(await grab())) return 'ERROR: could not prepare this page for a script (it may still be loading) — try again or use act';
     let out;
     try {
       const v = await this.browser.evaluate(code, timeout);
-      out = v === undefined ? 'undefined' : truncate(typeof v === 'string' ? v : JSON.stringify(v));
+      out = v === undefined ? 'undefined' : typeof v === 'string' ? v : JSON.stringify(v);
     } catch (e) {
       if (this.stopped) throw new StopError(this.stopReason);
       out = 'ERROR: ' + e.message;
     }
+    await grab();
+    out = truncate(redactSecrets(String(out), [...secrets]));
     await this.browser.settle({ human: false });
     const tab = await this.browser.tab();
     if (tab.url !== t.url) this.lastState = null;
     const stateText = await this.observe();
-    return `Result: ${out}\n\n${stateText}`;
+    return redactSecrets(`Result: ${out}\n\n${stateText}`, [...secrets]);
   }
 
   async toolScreenshot({ marks = true }) {
@@ -684,6 +704,9 @@ export class Agent {
     let note = '';
     const take = () => this.browser.screenshot({ maxWidth: Number(this.settings.shotWidth) || 1280 });
     try {
+      // card fields and numbers hidden first; no screenshot if that fails
+      const hid = await this.browser.page('hideSecrets', true).catch(() => null);
+      if (!hid?.ok) return 'ERROR: could not hide card fields on this page before the screenshot (it may still be loading) — try again';
       if (t.active) shot = await take();
       else {
         // background tabs may not paint: try briefly, then bring the tab to the front
@@ -692,7 +715,12 @@ export class Agent {
           const [prev] = await chrome.tabs.query({ active: true, windowId: t.windowId });
           await chrome.tabs.update(t.id, { active: true });
           await sleep(300);
-          try { shot = await take(); } finally {
+          // the page may re-render when it becomes visible: hide card fields and numbers again
+          const again = await this.browser.page('hideSecrets', true).catch(() => null);
+          try {
+            if (!again?.ok) throw new Error('could not hide card fields on this page before the screenshot');
+            shot = await take();
+          } finally {
             // follow off = don't take over the user's view: give their tab back right away
             if (!this.follow && prev && prev.id !== t.id) await chrome.tabs.update(prev.id, { active: true }).catch(() => {});
           }
@@ -700,6 +728,7 @@ export class Agent {
         }
       }
     } finally {
+      await this.browser.page('hideSecrets', false).catch(() => {});
       if (marks) await this.browser.page('clearMarks').catch(() => {});
     }
     this.shotScale = shot.scale;

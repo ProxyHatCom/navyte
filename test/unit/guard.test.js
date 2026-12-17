@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hostOf, parseSites, hostMatches, siteRule, riskyLabel, actionRisk } from '../../src/agent/guard.js';
+import { hostOf, parseSites, hostMatches, siteRule, riskyLabel, actionRisk, redactSecrets } from '../../src/agent/guard.js';
 
 test('site lists: parsing, subdomains, block vs act-only', () => {
   assert.deepEqual(parseSites('https://www.Bank.com/login\n*.paypal.com # money\n\n# off\nmail.google.com'), ['bank.com', 'paypal.com', 'mail.google.com']);
@@ -41,4 +41,26 @@ test('maskCards: Luhn-valid card numbers keep only the last 4 digits', async () 
   assert.equal(maskCards('Pay with 4111 1111 1111 1111 now'), 'Pay with •••• 1111 now');
   assert.equal(maskCards('order 1234567890123'), 'order 1234567890123'); // not a card (Luhn fails)
   assert.equal(maskCards(''), '');
+});
+
+test('guard: run_js results lose card numbers and secret field values', () => {
+  const secrets = ['4111111111111111', '737', 'pa"ss\\word'];
+  const out = redactSecrets(JSON.stringify({ card: '4111 1111 1111 1111', raw: '4111111111111111', cvc: '737', pw: 'pa"ss\\word', ok: 'Order #4471' }), secrets);
+  assert.ok(!/4111/.test(out.replace('•••• 1111', '')), out);
+  assert.ok(!out.includes('737') && !out.includes('ss\\\\word'), out);
+  assert.ok(out.includes('Order #4471'));
+  assert.equal(redactSecrets('no secrets here', ['ab', null]), 'no secrets here');
+  // a card number split by markup in returned HTML (also JSON-escaped)
+  const html = '<p>Card on file: <span class="g1">4532</span> <span>4470</span>\n<span>0558</span> <span>8316</span></p><p>Order 4471, 12 items</p>';
+  for (const s of [html, JSON.stringify(html)]) {
+    const r = redactSecrets(s);
+    assert.ok(r.includes('•••• 8316') && !r.includes('4532') && !r.includes('0558'), r);
+    assert.ok(r.includes('Order 4471, 12 items'), r);
+  }
+  // groups separated by no-break or thin spaces
+  assert.ok(!redactSecrets('Card 4532\u00a04470\u00a00558\u00a08316').includes('0558'));
+  // a number right after a word (two elements without a space between them)
+  assert.ok(!redactSecrets('Corporate3714 492539 86632').includes('492539'));
+  // a short numeric secret only as a whole number
+  assert.equal(redactSecrets('Order 1234, code 123, 2028-01-05', ['123']), 'Order 1234, code ••••, 2028-01-05');
 });

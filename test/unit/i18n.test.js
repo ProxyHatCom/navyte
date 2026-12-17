@@ -17,3 +17,15 @@ test('i18n: params and fallbacks', () => {
   assert.equal(t('allowSite', { host: 'a.com' }), 'Always on a.com');
   assert.equal(t('no_such_key'), 'no_such_key');
 });
+
+test('i18n: _locales fit the Chrome Web Store limits (name ≤ 75, description ≤ 132)', async () => {
+  const fs = await import('node:fs');
+  const keys = [];
+  for (const lang of ['en', 'ru']) {
+    const m = JSON.parse(fs.readFileSync(new URL(`../../_locales/${lang}/messages.json`, import.meta.url), 'utf8'));
+    keys.push(Object.keys(m).sort().join());
+    assert.ok(m.name.message.length <= 75, `${lang} name`);
+    assert.ok(m.desc.message.length <= 132, `${lang} desc: ${m.desc.message.length}`);
+  }
+  assert.equal(keys[0], keys[1]);
+});

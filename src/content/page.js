@@ -2,7 +2,7 @@
 // Provides: compact DOM snapshot with stable element ids, element geometry for clicks,
 // text reading, set-of-marks overlay for screenshots, visible cursor + "agent working" frame.
 (() => {
-  if (window.__dsa && window.__dsa.v === 3) return; // keep in sync with browser.js page()
+  if (window.__dsa && window.__dsa.v === 4) return; // keep in sync with browser.js page()
 
   const ATTR = 'data-dsa';
   const ids = new WeakMap();
@@ -43,7 +43,7 @@
     }
     return sum % 10 === 0;
   }
-  const maskCards = (s) => (/\d{4}/.test(s) ? s.replace(/\b\d(?:[ -]?\d){12,18}\b/g, (m) => {
+  const maskCards = (s) => (/\d{4}/.test(s) ? s.replace(/(?<!\d)\d(?:[ \u00a0\u2009\u202f-]?\d){12,18}(?!\d)/g, (m) => {
     const d = m.replace(/\D/g, '');
     return d.length >= 13 && d.length <= 19 && luhn(d) ? '•••• ' + d.slice(-4) : m;
   }) : s);
@@ -53,9 +53,11 @@
     const d = String(v || '').replace(/\D/g, '');
     return !v ? '' : d.length >= 12 ? '•••• ' + d.slice(-4) : '••••';
   }
+  // autocomplete is a token list: "section-pay billing cc-csc"
+  const acTokens = (el) => (el.getAttribute?.('autocomplete') || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const CC_NAME = /^cc-(name|given-name|additional-name|family-name)$/;
   function isCardField(el) {
-    const ac = (el.getAttribute?.('autocomplete') || '').toLowerCase();
-    if (ac.startsWith('cc-') && ac !== 'cc-name') return true;
+    if (acTokens(el).some((t) => t.startsWith('cc-') && !CC_NAME.test(t))) return true;
     return CARD_RE.test([el.name, el.id, el.getAttribute?.('placeholder'), el.getAttribute?.('aria-label')].filter(Boolean).join(' '));
   }
   const clean = (s, max = TEXT_MAX) => {
@@ -527,7 +529,7 @@
   }
 
   // ---- overlay: cursor, frame, marks --------------------------------------
-  let shadow = null, cursorEl = null, frameEl = null, marksEl = null, lastMouse = null;
+  let shadow = null, cursorEl = null, frameEl = null, marksEl = null, coversEl = null, lastMouse = null;
   function ensureOverlay() {
     if (hostEl && hostEl.isConnected) return;
     document.querySelectorAll('dsa-overlay').forEach((n) => n.remove()); // left by an older copy of this script
@@ -547,13 +549,15 @@
       @keyframes rip{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
       .mark{position:fixed;font:600 11px/13px ui-monospace,Menlo,monospace;color:#fff;background:#e5484d;padding:0 3px;border-radius:3px;white-space:nowrap}
       .box{position:fixed;border:1.5px solid rgba(229,72,77,.8);border-radius:2px}
+      .cover{position:fixed;background:#8e8e96;border-radius:3px}
       .typing{position:fixed;font:500 12px system-ui;color:#fff;background:#7b5cff;padding:2px 7px;border-radius:7px;transform:translate(14px,18px);white-space:nowrap}
     </style>
-    <div class="frame"></div><div class="marks"></div>
+    <div class="frame"></div><div class="marks"></div><div class="covers"></div>
     <svg class="cursor" viewBox="0 0 24 24"><defs><linearGradient id="nvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8bff"/><stop offset=".6" stop-color="#7b5cff"/><stop offset="1" stop-color="#c25ad8"/></linearGradient></defs><path d="M4 2.5l15.5 9.2-6.6 1.5 3.9 7.3-3 1.6-3.9-7.4-5 4.6z" fill="url(#nvg)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
     frameEl = shadow.querySelector('.frame');
     cursorEl = shadow.querySelector('.cursor');
     marksEl = shadow.querySelector('.marks');
+    coversEl = shadow.querySelector('.covers');
     (document.body || document.documentElement).appendChild(hostEl);
   }
 
@@ -609,9 +613,157 @@
   }
   function clearMarks() { if (marksEl) marksEl.innerHTML = ''; return { ok: true }; }
 
+  // password and card fields, also in open shadow roots and same-origin frames
+  function secretFields() {
+    const out = [];
+    const walk = (root) => {
+      for (const el of root.querySelectorAll('input,textarea')) if (el.type === 'password' || isCardField(el)) out.push(el);
+      for (const f of root.querySelectorAll('iframe,frame')) { try { if (f.contentDocument) walk(f.contentDocument); } catch (_) {} }
+      for (const h of root.querySelectorAll('*')) if (h.shadowRoot) walk(h.shadowRoot);
+    };
+    walk(document);
+    return out;
+  }
+  // fields whose values are cut out of run_js results: passwords, card numbers, CVC
+  // (not expiry, card type or holder name: those are ordinary words and dates)
+  function isSecretValueField(el) {
+    if (el.type === 'password') return true;
+    const ac = acTokens(el);
+    if (ac.includes('cc-number') || ac.includes('cc-csc')) return true;
+    if (ac.some((t) => t.startsWith('cc-'))) return false;
+    return CARD_RE.test([el.name, el.id, el.getAttribute?.('placeholder'), el.getAttribute?.('aria-label')].filter(Boolean).join(' '));
+  }
+  function secretValues() {
+    const vals = new Set();
+    for (const el of secretFields()) {
+      if (!isSecretValueField(el)) continue;
+      const v = String(el.value || '').trim();
+      if (v.length < 3) continue;
+      vals.add(v);
+      const d = v.replace(/\D/g, '');
+      if (d.length >= 12 && d !== v) vals.add(d); // a card number typed with spaces
+    }
+    return [...vals];
+  }
+  // While a screenshot is taken: card fields are drawn as dots (password fields already are) and
+  // card numbers in the page text are covered by boxes in our overlay (the page DOM is not touched)
+  const hiddenSecrets = new Map();
+  // every rendered text node of a root, joined, so a number split over several spans
+  // ("4111" "1111" …) is still found; covers sit in the top viewport (frame offsets added)
+  const NO_TEXT = new Set(['script', 'style', 'noscript', 'template', 'textarea']);
+  function coverRoot(root, off, vw, vh) {
+    const nodes = [], starts = [];
+    let text = '';
+    const walker = (root.ownerDocument || root).createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (NO_TEXT.has(n.parentElement?.localName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) { nodes.push(t); starts.push(text.length); text += t.nodeValue; }
+    if (!/\d{4}/.test(text)) return 0;
+    // offset in the joined text -> [node, offset in it]
+    const at = (pos, end) => {
+      let lo = 0, hi = nodes.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] < pos || (!end && starts[mid] === pos)) lo = mid; else hi = mid - 1; }
+      return [nodes[lo], pos - starts[lo]];
+    };
+    // numbers inside one text node ("Card" + "4111 1111 …" in the next element must not hide it),
+    // and in the joined text for numbers split over spans
+    const CARD = /(?<!\d)\d(?:[\s\u00a0\u2009\u202f-]{0,8}\d){12,18}(?!\d)/g;
+    const found = new Map();
+    const take = (s, base) => {
+      for (const m of s.matchAll(CARD)) {
+        const d = m[0].replace(/\D/g, '');
+        if (d.length >= 13 && d.length <= 19 && luhn(d)) found.set(base + m.index + ':' + m[0].length, [base + m.index, base + m.index + m[0].length]);
+      }
+    };
+    nodes.forEach((t, i) => { if (/\d{4}/.test(t.nodeValue)) take(t.nodeValue, starts[i]); });
+    take(text, 0);
+    let n = 0;
+    for (const [a, b] of found.values()) {
+      const range = (root.ownerDocument || root).createRange();
+      range.setStart(...at(a, false));
+      range.setEnd(...at(b, true));
+      for (const r of range.getClientRects()) {
+        const x = r.left + off.x, y = r.top + off.y;
+        if (r.width < 1 || y + r.height < 0 || y > vh || x + r.width < 0 || x > vw) continue;
+        const c = document.createElement('div');
+        c.className = 'cover';
+        c.style.cssText = `left:${x - 1}px;top:${y - 1}px;width:${r.width + 2}px;height:${r.height + 2}px`;
+        coversEl.appendChild(c);
+        if (++n > COVER_MAX) return n;
+      }
+    }
+    return n;
+  }
+  const COVER_MAX = 1000;
+  // card forms of payment providers live in cross-origin frames we can't read: cover them whole
+  const PAY_FRAME = /(^|\.)(stripe\.com|stripe\.network|adyen\.com|braintreegateway\.com|braintree-api\.com|checkout\.com|paypal\.com|squareup\.com|squarecdn\.com|recurly\.com|chargebee\.com|razorpay\.com|mollie\.com|klarna\.com|paddle\.com|worldpay\.com|authorize\.net|cardinalcommerce\.com|cloudpayments\.ru|yoomoney\.ru|yookassa\.ru|tinkoff\.ru|tbank\.ru)$/i;
+  function coverFrame(f, off, vw, vh) {
+    let host = '';
+    try { host = new URL(f.src, location.href).hostname; } catch (_) { return 0; }
+    if (!PAY_FRAME.test(host)) return 0;
+    const r = f.getBoundingClientRect();
+    const x = r.left + off.x, y = r.top + off.y;
+    if (r.width < 1 || r.height < 1 || y + r.height < 0 || y > vh || x + r.width < 0 || x > vw) return 0;
+    const c = document.createElement('div');
+    c.className = 'cover';
+    c.style.cssText = `left:${x}px;top:${y}px;width:${r.width}px;height:${r.height}px`;
+    coversEl.appendChild(c);
+    return 1;
+  }
+  function coverCardText() {
+    ensureOverlay();
+    coversEl.innerHTML = '';
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let n = 0;
+    const walk = (root, off) => {
+      n += coverRoot(root, off, vw, vh);
+      for (const h of root.querySelectorAll('*')) if (h.shadowRoot) walk(h.shadowRoot, off);
+      for (const f of root.querySelectorAll('iframe,frame')) {
+        let doc = null;
+        try { doc = f.contentDocument; } catch (_) {}
+        if (doc?.body) walk(doc.body, frameOffset(doc));
+        else n += coverFrame(f, off, vw, vh);
+      }
+    };
+    if (document.body) walk(document.body, { x: 0, y: 0 });
+    return n;
+  }
+  function topLayerWithCards() {
+    let tops = [];
+    try { tops = [...document.querySelectorAll(':modal, :popover-open')]; } catch (_) {}
+    if (document.fullscreenElement) tops.push(document.fullscreenElement);
+    if (!tops.length) return false;
+    const fields = secretFields();
+    return tops.some((t) => fields.some((f) => t.contains(f))
+      || [...t.querySelectorAll('iframe,frame')].some((f) => { try { return PAY_FRAME.test(new URL(f.src, location.href).hostname); } catch (_) { return false; } })
+      || maskCards(t.innerText || '') !== (t.innerText || ''));
+  }
+  let unhideTimer = 0;
+  function hideSecrets(on) {
+    const P = '-webkit-text-security';
+    clearTimeout(unhideTimer);
+    if (on) {
+      // the panel normally undoes this right after the capture; if it closed meanwhile, undo it here
+      unhideTimer = setTimeout(() => hideSecrets(false), 15000);
+      for (const el of secretFields()) {
+        if (el.type === 'password' || hiddenSecrets.has(el)) continue;
+        hiddenSecrets.set(el, [el.style.getPropertyValue(P), el.style.getPropertyPriority(P)]);
+        el.style.setProperty(P, 'disc', 'important');
+      }
+      const text = coverCardText();
+      // too many to cover, or card data in the top layer (above our overlay): no screenshot
+      const top = topLayerWithCards();
+      return { ok: text <= COVER_MAX && !top, fields: hiddenSecrets.size, text, top };
+    }
+    for (const [el, [v, prio]] of hiddenSecrets) { if (v) el.style.setProperty(P, v, prio); else el.style.removeProperty(P); }
+    hiddenSecrets.clear();
+    if (coversEl) coversEl.innerHTML = '';
+    return { ok: true };
+  }
+
   window.__dsa = {
-    v: 3, snapshot, locate, focusInfo, inspect, inspectAt, inspectFocus, selectOption, clearField, scrollBy, scrollInfo, readText,
-    waitForText, waitQuiet, setActive, showMarks, clearMarks, moveCursor,
+    v: 4, snapshot, locate, focusInfo, inspect, inspectAt, inspectFocus, selectOption, clearField, scrollBy, scrollInfo, readText,
+    waitForText, waitQuiet, setActive, showMarks, clearMarks, moveCursor, secretValues, hideSecrets,
     mouse: () => lastMouse,
   };
 })();

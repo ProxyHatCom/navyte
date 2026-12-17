@@ -1,4 +1,5 @@
 {
-  "desc": { "message": "ИИ-агент для ваших вкладок Chrome: выполняет задачи на любом сайте — быстро скриптом или как человек — с любой моделью (DeepSeek, OpenAI, Claude, Gemini, OpenRouter, Ollama, свой сервер). Показывает цену каждого шага." },
+  "name": { "message": "Navyte — ИИ-агент для браузера" },
+  "desc": { "message": "ИИ-агент в боковой панели Chrome: делает задачи на любом сайте любой моделью — DeepSeek, OpenAI, Claude, Gemini, Ollama. Ваш ключ." },
   "open": { "message": "Открыть Navyte" }
 }

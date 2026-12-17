@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Navyte",
+  "name": "__MSG_name__",
   "short_name": "Navyte",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "__MSG_desc__",
   "default_locale": "en",
   "minimum_chrome_version": "116",

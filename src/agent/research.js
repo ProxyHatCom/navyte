@@ -138,7 +138,7 @@ function extractResults(max) {
 function extractText(find, maxChars) {
   // card numbers (13–19 digits passing Luhn) are masked like in the page snapshot
   const luhn = (d) => { let sum = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; };
-  const mask = (s) => s.replace(/\b\d(?:[ -]?\d){12,18}\b/g, (m) => { const d = m.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && luhn(d) ? '•••• ' + d.slice(-4) : m; });
+  const mask = (s) => s.replace(/(?<!\d)\d(?:[ \u00a0\u2009\u202f-]?\d){12,18}(?!\d)/g, (m) => { const d = m.replace(/\D/g, ''); return d.length >= 13 && d.length <= 19 && luhn(d) ? '•••• ' + d.slice(-4) : m; });
   const clean = (s) => mask(String(s || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim());
   const main = document.querySelector('article, main, [role=main]');
   let text = clean(main?.innerText);

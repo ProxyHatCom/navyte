@@ -31,7 +31,7 @@ function findChromium() {
 }
 const server = http.createServer((req, res) => {
   const p = path.join(fixtures, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^(\.\.[/\\])+/, ''));
-  if (!p.startsWith(fixtures) || !fs.existsSync(p)) { res.writeHead(404); return res.end('not found'); }
+  if (!p.startsWith(fixtures) || !fs.statSync(p, { throwIfNoEntry: false })?.isFile()) { res.writeHead(404); return res.end('not found'); }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   fs.createReadStream(p).pipe(res);
 });

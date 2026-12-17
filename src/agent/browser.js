@@ -145,7 +145,7 @@ export class Browser {
     const run = () => chrome.scripting.executeScript({
       target: { tabId: this.tabId },
       // v must match page.js: an older copy left in the tab by a previous version gets replaced
-      func: (fn, args) => (window.__dsa?.v === 3 ? window.__dsa[fn](...args) : { __noscript: true }),
+      func: (fn, args) => (window.__dsa?.v === 4 ? window.__dsa[fn](...args) : { __noscript: true }),
       args: [fn, args],
     });
     let [r] = await run();

@@ -13,7 +13,7 @@ Side-panel AI agent that drives the user's real Chrome tabs with any model (Deep
 - `src/agent/cost.js` — $ from `usage`: DeepSeek table with off-peak, OpenRouter `usage.cost`, OpenRouter public catalog for other clouds, $0 local, manual prices.
 - `src/agent/guard.js` — safety rules enforced in code: site block / act-only lists, risky-label detection (EN+RU), secret fields.
 - `src/agent/browser.js` — CDP via `chrome.debugger` (trusted mouse/keyboard, screenshots, `Runtime.evaluate` for `run_js`) + injection of the content script.
-- `src/content/page.js` — injected into the page (isolated world): DOM snapshot with stable `data-dsa` ids, hit-testing, `inspect*` for safety checks, card-number masking, overlay (cursor, aurora frame, set-of-marks). Guarded by `window.__dsa.v` (now 3) — bump `v` in page.js **and** browser.js when changing its API.
+- `src/content/page.js` — injected into the page (isolated world): DOM snapshot with stable `data-dsa` ids, hit-testing, `inspect*` for safety checks, card-number masking, overlay (cursor, aurora frame, set-of-marks). Guarded by `window.__dsa.v` (now 4) — bump `v` in page.js **and** browser.js when changing its API.
 - `src/agent/prompt.js` — system prompt + tool schemas. **Keep them static** (no dates/ids): they are the cached prefix.
 - `src/agent/diff.js` — page state → text, then line diffs. `src/agent/research.js` — multi-engine search and parallel reading in background tabs.
 
@@ -25,7 +25,7 @@ Side-panel AI agent that drives the user's real Chrome tabs with any model (Deep
 
 ## Commands
 - Unit tests: `node --test test/unit/*.test.js` (or `npm test`).
-- E2E: `node test/e2e/run.mjs [form bulk vision human stop research tabs safety]` (default set, DeepSeek key, ~$0.005) and `openai openrouter ollama` (keys from env or `~/.config/openai/openai-api.env`, `~/.config/openrouter.key`; Ollama at localhost:11434, model `OLLAMA_MODEL` (default `qwen3-vl:2b-instruct`; thinking builds ignore "thinking off" and take minutes on CPU), short answer by default, `OLLAMA_FULL=1` for the form task). Loads the unpacked extension in Playwright's Chromium (`~/.cache/ms-playwright/chromium-*`; Google Chrome ≥137 ignores `--load-extension`). Never print keys. `playwright-core` is a devDependency (`npm i` via nvm node).
+- E2E: `node test/e2e/run.mjs [form bulk vision human stop research tabs safety secrets dialog]` (default set, DeepSeek key, ~$0.005) and `openai openrouter ollama` (keys from env or `~/.config/openai/openai-api.env`, `~/.config/openrouter.key`; Ollama at localhost:11434, model `OLLAMA_MODEL` (default `qwen3-vl:2b-instruct`; thinking builds ignore "thinking off" and take minutes on CPU), short answer by default, `OLLAMA_FULL=1` for the form task). Loads the unpacked extension in Playwright's Chromium (`~/.cache/ms-playwright/chromium-*`; Google Chrome ≥137 ignores `--load-extension`). Never print keys. `playwright-core` is a devDependency (`npm i` via nvm node).
 - Screenshots of the panel (light/dark): `node test/e2e/shots.mjs <outDir> [--run]`.
 - Package: `npm run zip` → `dist/navyte-<version>.zip`. Release: push tag `v<manifest version>` → GitHub Actions builds the zip and creates the release from CHANGELOG.
 

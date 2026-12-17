@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-17
+
+- **Privacy fix:** scripts the agent runs on a page (`run_js`) could return the value of a card, CVV or password field to the model. Their results (and the page state after them) now go through the same masking as page text, card numbers split by markup included, and the values of password, card and CVV fields are cut out — best effort, since a script is code; *Strict* asks before every script.
+- **Screenshots** draw card fields as dots, cover card numbers in the page text (also inside web components and same-origin frames) and cover the card frames of payment providers (Stripe, Adyen, PayPal…) whole. If that can't be done, no screenshot is taken.
+- A card number glued to a word in the page text (two elements without a space between them, like "Corporate4111 …") is masked too; 1.0.0 missed it.
+- Ready for the Chrome Web Store: the extension description fits the store's 132-character limit, and the store name says what it is ("Navyte — AI Browser Agent").
+
 ## 1.0.0 — 2026-12-17
 
 First public release.

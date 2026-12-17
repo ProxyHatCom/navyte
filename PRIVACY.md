@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 17 December 2026_
+_Last updated: 17 December 2026 (1.0.1)_
 
 Navyte is a browser extension that runs entirely in your browser. It has no servers and no accounts, and it collects no analytics or telemetry.
 
@@ -10,7 +10,7 @@ Navyte is a browser extension that runs entirely in your browser. It has no serv
 - **To OpenRouter's public model list** (`https://openrouter.ai/api/v1/models`): a plain request without any of your data, to look up per-token prices of cloud models. It is made only when you use a model whose price is not built in, at most every few days.
 - **To the search engines in Research mode**: your search queries, the same way as if you searched yourself.
 
-Card numbers on pages and in card fields are masked before page text is sent to a model. Password field values are never sent.
+Card numbers on pages and in card fields are masked before page text is sent to a model; password and CVV field values are not sent. In screenshots, card fields are drawn as dots, card numbers in the page text are covered, and the card frames of known payment providers are covered whole. The results of scripts the agent runs on a page are cleaned the same way, and the values of password, card and CVV fields are cut out of them. This is best effort: a script is code and could pass a value on in another form. In Strict mode every script asks you first.
 
 ## What stays in your browser
 

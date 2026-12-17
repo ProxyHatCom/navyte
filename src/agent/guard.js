@@ -8,10 +8,37 @@ function luhn(d) {
   return sum % 10 === 0;
 }
 export function maskCards(s) {
-  return String(s ?? '').replace(/\b\d(?:[ -]?\d){12,18}\b/g, (m) => {
+  return String(s ?? '').replace(/(?<!\d)\d(?:[ \u00a0\u2009\u202f-]?\d){12,18}(?!\d)/g, (m) => {
     const d = m.replace(/\D/g, '');
     return d.length >= 13 && d.length <= 19 && luhn(d) ? '•••• ' + d.slice(-4) : m;
   });
+}
+
+// card numbers broken up by markup in HTML a script returns: <span>4111</span> <span>1111</span>…
+const SPLIT_DIGITS = /\d(?:(?:[\s-]|&nbsp;|\\[nrt]|<[^<>]{0,300}>)*\d)*/g;
+function maskSplitCards(s) {
+  return s.replace(SPLIT_DIGITS, (m) => {
+    if (!m.includes('<')) return m; // plain "4111 1111 …" is maskCards' job; lists of numbers stay intact
+    const d = m.replace(/<[^<>]*>|&nbsp;|\\[nrt]/g, '').replace(/\D/g, '');
+    return d.length >= 13 && d.length <= 19 && luhn(d) ? '•••• ' + d.slice(-4) : m;
+  });
+}
+
+// run_js output: card numbers masked (also split by markup), and the current values of password /
+// card / CVC fields cut out (also as they look inside JSON strings)
+export function redactSecrets(s, secrets = []) {
+  let out = maskSplitCards(maskCards(s));
+  const forms = new Set();
+  for (const v of secrets) {
+    if (typeof v !== 'string' || v.length < 3) continue;
+    forms.add(v);
+    forms.add(JSON.stringify(v).slice(1, -1));
+  }
+  for (const v of [...forms].sort((a, b) => b.length - a.length)) {
+    // a CVC "123" must not eat the digits of "Order 1234"
+    out = /^\d+$/.test(v) ? out.replace(new RegExp(`(?<!\\d)${v}(?!\\d)`, 'g'), '••••') : out.split(v).join('••••');
+  }
+  return out;
 }
 
 export function hostOf(url) {
