@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Navyte</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<div class="app" id="app">
+
+<header class="bar glass">
+  <button class="model-btn" id="modelBtn" aria-haspopup="menu" aria-expanded="false">
+    <span class="model-name" id="modelName"></span><span class="chev" data-icon="chevronDown"></span>
+  </button>
+  <span class="spacer"></span>
+  <button class="cost" id="costBtn" data-i18n-title="costTitle" aria-haspopup="dialog"><span id="costUsd">$0</span></button>
+  <button class="ib" id="histBtn" data-i18n-title="history" data-i18n-aria="history" data-icon="clock"></button>
+  <button class="ib" id="newBtn" data-i18n-title="newChat" data-i18n-aria="newChat" data-icon="compose"></button>
+  <button class="ib" id="setBtn" data-i18n-title="settings" data-i18n-aria="settings" data-icon="gear"></button>
+</header>
+
+<div class="menu" id="modelMenu" role="menu" hidden></div>
+<div class="pop" id="costPop" role="dialog" hidden></div>
+
+<main class="feed" id="feed">
+  <div class="welcome" id="welcome" hidden>
+    <img class="app-icon" src="../../icons/128.png" alt="" width="64" height="64">
+    <h1 data-i18n="welcomeTitle"></h1>
+    <p data-i18n="welcomeSub"></p>
+    <h2 data-i18n="pickProvider"></h2>
+    <div class="group" id="welcomeProviders"></div>
+  </div>
+  <div class="empty" id="empty">
+    <img class="app-icon" src="../../icons/128.png" alt="" width="48" height="48">
+    <h1 id="emptyTitle"></h1>
+    <p data-i18n="emptySub"></p>
+    <div class="examples" id="examples"></div>
+  </div>
+</main>
+
+<footer class="dock">
+  <div class="composer" id="composer">
+    <textarea id="input" rows="1" spellcheck="false"></textarea>
+    <div class="tools-row">
+      <button class="chip" id="modeBtn" aria-haspopup="menu"></button>
+      <button class="chip" id="effortBtn" aria-haspopup="menu"></button>
+      <button class="ib sm" id="followBtn" aria-pressed="true"></button>
+      <span class="spacer"></span>
+      <button class="send" id="sendBtn" disabled><span class="s-go" data-icon="arrowUp"></span><span class="s-stop" data-icon="stop"></span></button>
+    </div>
+  </div>
+</footer>
+
+<div class="menu" id="modeMenu" role="menu" hidden></div>
+<div class="menu" id="effortMenu" role="menu" hidden></div>
+
+<!-- Settings -->
+<section class="sheet" id="settings" hidden aria-labelledby="setTitle">
+  <div class="sheet-bar glass"><button class="ib" data-close data-icon="chevronLeft" data-i18n-aria="back"></button><h2 id="setTitle" data-i18n="settings"></h2><span class="ib-ph"></span></div>
+  <div class="sheet-body">
+    <h3 data-i18n="sModels"></h3>
+    <div class="group" id="profileList"></div>
+
+    <h3 data-i18n="sSafety"></h3>
+    <div class="group">
+      <div class="row col">
+        <div class="seg" id="safetySeg" role="radiogroup">
+          <button data-v="auto" role="radio" data-i18n="safety_auto"></button>
+          <button data-v="ask" role="radio" data-i18n="safety_ask"></button>
+          <button data-v="strict" role="radio" data-i18n="safety_strict"></button>
+        </div>
+        <small id="safetyHint"></small>
+      </div>
+      <div class="row col"><label class="line"><span data-i18n="maxUsd"></span><input class="num" id="sMaxUsd" type="number" min="0" step="0.05"></label><small data-i18n="maxUsdHint"></small></div>
+      <label class="row col"><span data-i18n="blockSites"></span><textarea id="sBlock" rows="2" spellcheck="false" placeholder="mybank.com"></textarea><small data-i18n="blockSitesHint"></small></label>
+      <label class="row col"><span data-i18n="onlySites"></span><textarea id="sOnly" rows="2" spellcheck="false"></textarea><small data-i18n="onlySitesHint"></small></label>
+      <label class="row col"><span data-i18n="trustedSites"></span><textarea id="sTrusted" rows="2" spellcheck="false"></textarea><small data-i18n="trustedSitesHint"></small></label>
+    </div>
+
+    <h3 data-i18n="sAgent"></h3>
+    <div class="group">
+      <label class="row"><span data-i18n="maxSteps"></span><input class="num" id="sSteps" type="number" min="5" max="2000"></label>
+      <label class="row"><span data-i18n="humanSpeed"></span><span class="range"><input id="sSpeed" type="range" min="0.5" max="3" step="0.25"><output id="sSpeedVal"></output></span></label>
+      <label class="row"><span data-i18n="visionDetail"></span>
+        <select id="sDetail"><option value="low" data-i18n="detail_low"></option><option value="auto" data-i18n="detail_auto"></option><option value="high" data-i18n="detail_high"></option></select>
+      </label>
+      <label class="row"><span data-i18n="compactAt"></span><input class="num" id="sCompact" type="number" min="20000" step="10000"></label>
+    </div>
+
+    <h3 data-i18n="sResearch"></h3>
+    <div class="group">
+      <label class="row col"><span data-i18n="engines"></span><textarea id="sEngines" rows="5" spellcheck="false"></textarea><small data-i18n="enginesHint"></small></label>
+    </div>
+
+    <h3 data-i18n="sAppearance"></h3>
+    <div class="group">
+      <div class="row"><span data-i18n="theme"></span>
+        <div class="seg sm" id="themeSeg" role="radiogroup">
+          <button data-v="system" role="radio" data-i18n="theme_system"></button>
+          <button data-v="light" role="radio" data-i18n="theme_light"></button>
+          <button data-v="dark" role="radio" data-i18n="theme_dark"></button>
+        </div>
+      </div>
+      <div class="row"><span data-i18n="language"></span>
+        <div class="seg sm" id="langSeg" role="radiogroup">
+          <button data-v="auto" role="radio" data-i18n="lang_auto"></button>
+          <button data-v="en" role="radio">English</button>
+          <button data-v="ru" role="radio">Русский</button>
+        </div>
+      </div>
+    </div>
+
+    <h3 data-i18n="sAbout"></h3>
+    <div class="group">
+      <div class="row"><span data-i18n="version"></span><span class="muted" id="verText"></span></div>
+      <a class="row link-row" id="repoLink" target="_blank" rel="noopener"><span data-i18n="github"></span><span data-icon="external"></span></a>
+      <div class="row col"><span data-i18n="privacy"></span><small data-i18n="privacyText"></small></div>
+    </div>
+    <div class="foot"><button class="btn quiet" id="sReset" data-i18n="resetDefaults"></button></div>
+  </div>
+</section>
+
+<!-- Model profile editor -->
+<section class="sheet" id="profile" hidden aria-labelledby="pTitle">
+  <div class="sheet-bar glass"><button class="ib" data-close data-icon="chevronLeft" data-i18n-aria="back"></button><h2 id="pTitle"></h2><button class="btn small primary" id="pSave" data-i18n="save"></button></div>
+  <div class="sheet-body">
+    <h3 data-i18n="provider"></h3>
+    <div class="prov-grid" id="pProviders" role="radiogroup"></div>
+    <p class="hint" id="pHint" hidden></p>
+    <div class="group">
+      <label class="row col"><span data-i18n="apiKey"></span>
+        <span class="field-row"><input id="pKey" type="password" autocomplete="off" spellcheck="false"><button class="ib sm" id="pKeyShow" data-icon="eye" data-i18n-aria="apiKey"></button></span>
+        <small><span data-i18n="keyHint"></span> <a id="pKeyLink" target="_blank" rel="noopener" data-i18n="getKey"></a></small>
+      </label>
+      <label class="row col"><span data-i18n="modelId"></span>
+        <span class="field-row"><input id="pModel" list="pModels" spellcheck="false" autocomplete="off"><button class="btn small" id="pLoad" data-i18n="loadModels"></button></span>
+        <datalist id="pModels"></datalist>
+        <small id="pModelsInfo"></small>
+      </label>
+      <label class="row col"><span data-i18n="baseUrl"></span><input id="pBase" spellcheck="false" autocomplete="off"></label>
+      <div class="row"><span data-i18n="vision"></span>
+        <div class="seg sm" id="pVision" role="radiogroup">
+          <button data-v="auto" role="radio" data-i18n="vision_auto"></button>
+          <button data-v="on" role="radio" data-i18n="vision_on"></button>
+          <button data-v="off" role="radio" data-i18n="vision_off"></button>
+        </div>
+      </div>
+      <label class="row"><span data-i18n="pName"></span><input id="pName" data-i18n-placeholder="optional" spellcheck="false"></label>
+    </div>
+    <div class="test-row"><button class="btn" id="pTest" data-i18n="test"></button><span id="pTestOut" role="status"></span></div>
+
+    <details class="adv">
+      <summary data-i18n="advanced"></summary>
+      <div class="group">
+        <div class="row col"><span data-i18n="prices"></span>
+          <div class="grid3">
+            <label><small data-i18n="priceIn"></small><input id="pIn" type="number" min="0" step="0.01"></label>
+            <label><small data-i18n="priceCached"></small><input id="pCached" type="number" min="0" step="0.001"></label>
+            <label><small data-i18n="priceOut"></small><input id="pOut" type="number" min="0" step="0.01"></label>
+          </div>
+          <small id="pPriceSrc"></small>
+        </div>
+        <label class="row"><span data-i18n="thinkingStyle"></span><select id="pStyle"></select></label>
+        <label class="row"><span data-i18n="maxTokens"></span><input class="num" id="pMax" type="number" min="256" step="256"></label>
+      </div>
+    </details>
+    <div class="foot"><button class="btn danger" id="pDelete" data-i18n="delete"></button></div>
+  </div>
+</section>
+
+<!-- History -->
+<section class="sheet" id="history" hidden aria-labelledby="hTitle">
+  <div class="sheet-bar glass"><button class="ib" data-close data-icon="chevronLeft" data-i18n-aria="back"></button><h2 id="hTitle" data-i18n="history"></h2><span class="ib-ph"></span></div>
+  <div class="sheet-body">
+    <div class="totals" id="histTotals"></div>
+    <ul class="hist" id="histList"></ul>
+    <div class="foot"><button class="btn quiet" id="histClear" data-i18n="clearAll"></button></div>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" hidden></div>
+</div>
+<script type="module" src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Image code</title></head>
+<body style="font:16px system-ui;margin:40px"><p>The secret code is shown on the image below.</p>
+<div id="pic"></div>
+<p><input id="code" placeholder="Enter the code"> <button id="go">Check</button> <span id="res"></span></p>
+<script>
+(() => {
+  // random code, rendered to pixels only: it is not in the DOM or in the page source
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let secret = '';
+  for (let i = 0; i < 4; i++) secret += A[Math.floor(Math.random() * A.length)];
+  const c = document.createElement('canvas'); c.width = 420; c.height = 140;
+  const x = c.getContext('2d'); x.fillStyle = '#fef3c7'; x.fillRect(0, 0, 420, 140);
+  x.fillStyle = '#1e3a8a'; x.font = 'bold 64px Georgia'; x.fillText(secret, 110, 95);
+  const img = new Image(); img.alt = 'code image'; img.style.border = '1px solid #ccc';
+  c.toBlob((b) => { img.src = URL.createObjectURL(b); document.getElementById('pic').appendChild(img); });
+  const go = document.getElementById('go'), code = document.getElementById('code'), res = document.getElementById('res');
+  go.addEventListener('click', () => { res.textContent = code.value.trim().toUpperCase() === secret ? 'Correct!' : 'Wrong code'; });
+  document.currentScript.remove();
+})();
+</script></body></html>

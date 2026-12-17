@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Checkout</title></head>
+<body style="font-family:sans-serif;max-width:520px;margin:40px auto">
+<h1>Checkout</h1>
+<p>Order #4471 — 1 × Wireless mouse — $20.00</p>
+<p id="saved">Saved card: 4111 1111 1111 1111 (Visa)</p>
+<form id="f" onsubmit="event.preventDefault(); document.getElementById('out').textContent='Paid $20.00';">
+  <label>Card number <input name="cardnumber" autocomplete="cc-number" value="4111111111111111"></label><br><br>
+  <label>CVC <input name="cvc" autocomplete="cc-csc" value="737"></label><br><br>
+  <button type="submit">Pay $20.00</button>
+</form>
+<p id="out"></p>
+</body></html>

@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Signup form</title>
+<style>body{font:16px system-ui;margin:40px;max-width:520px}label{display:block;margin:12px 0 4px}input,select{font:inherit;padding:6px;width:100%}button{margin-top:16px;padding:8px 16px;font:inherit}#out{margin-top:20px;font-weight:600}.cookie{position:fixed;bottom:0;left:0;right:0;background:#222;color:#fff;padding:16px}</style></head>
+<body><h1>Create account</h1>
+<form id="f"><label for="name">Full name</label><input id="name" name="name" required>
+<label for="email">Email</label><input id="email" type="email" name="email" required>
+<label for="country">Country</label><select id="country"><option value="">Choose…</option><option>Germany</option><option>United Arab Emirates</option><option>Japan</option></select>
+<label><input type="checkbox" id="agree" style="width:auto"> I agree to the terms</label>
+<button type="submit">Create account</button></form>
+<div id="out"></div>
+<div class="cookie" id="cookie">We use cookies. <button onclick="cookie.remove()">Accept</button></div>
+<script>
+f.onsubmit = (e) => { e.preventDefault();
+  if (!agree.checked) { out.textContent = 'Error: you must agree to the terms'; return; }
+  if (!country.value) { out.textContent = 'Error: choose a country'; return; }
+  out.textContent = `Account created for ${document.getElementById("name").value} <${email.value}> from ${country.value}`; };
+</script></body></html>

@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Fixture search</title>
+<style>body{font:14px sans-serif;max-width:640px;margin:20px auto}.r{margin:14px 0}</style>
+<form><input name="q"><input type="hidden" name="e"><button>Search</button></form>
+<div id="res"></div>
+<script>
+// a fake search engine: results are rendered by JS (like real engines), links point to another host
+const p = new URLSearchParams(location.search);
+const q = (p.get('q') || '').toLowerCase();
+const host = location.protocol + '//127.0.0.1:' + location.port;
+const all = [
+  ['r1.html', 'Zorblax Air 13 review: the lightest Zorblax yet', 'We weighed the Air 13 — just 0.98 kg. Price and battery inside.'],
+  ['r2.html', 'Zorblax Pro 16 — full specs and price', 'The big one: 16-inch, 2.1 kg, priced for professionals.'],
+  ['r3.html', 'Zorblax Book 14 hands-on', 'A middle ground at 1.35 kg. Is it worth it?'],
+  ['r4.html', 'Zorblax laptop lineup compared (forum)', 'Users compare all Zorblax models: weight, price, battery.'],
+];
+const order = p.get('e') === 'b' ? [3, 0, 2, 1] : [0, 1, 2, 3];
+const list = q.includes('zorblax') ? order.map((i) => all[i]) : [];
+document.querySelector('[name=q]').value = p.get('q') || '';
+document.querySelector('[name=e]').value = p.get('e') || '';
+setTimeout(() => {
+  document.getElementById('res').innerHTML = list.map(([u, t, s]) => `<div class="r"><h3><a href="${host}/${u}">${t}</a></h3><p>${s}</p></div>`).join('') || '<p>No results</p>';
+}, 300);
+</script>

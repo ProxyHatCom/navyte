@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.0.0 — 2026-12-17
+
+First public release.
+
+- **Any model:** DeepSeek, OpenAI, Anthropic (native API with prompt caching), Google Gemini, OpenRouter, Ollama, LM Studio and any OpenAI-compatible server (vLLM, llama.cpp…). Several model profiles, switchable from the header, even mid-chat. Connection test and model list loading.
+- **Costs for every provider:** built-in DeepSeek prices with the off-peak discount, exact cost from OpenRouter, the public price list for other cloud models, $0 for local models, or your own prices.
+- **Safety:** confirmations for paying, buying, deleting, sending, publishing and typing into password or card fields (Autopilot / Balanced / Strict); the site's own "Are you sure?" dialogs ask you too; blocked sites and an "act only on" list (also for links, new tabs, search and background reading); card numbers and CVV codes masked before the model sees a page; a $ budget per task.
+- **New design:** light and dark themes, frosted glass bars, a ChatGPT-style chat with a collapsible activity log, an animated frame while the agent works, a new icon.
+- **English and Russian** interface.
+- **Onboarding:** pick a provider, paste a key, start.
+- Local model servers work without CORS setup (the extension origin is stripped for local addresses).
+- Models without vision keep working: screenshots are switched off for them automatically.
+- Sturdier runs: a stream cut mid-answer is retried without duplicate text, a failed history compaction no longer ends the task, links that open a new tab are followed reliably, a tab held by another debugging extension gets a clear error.
+
+## 0.2.0
+
+Chats you can reopen, continue and export (Markdown, text), research mode, tabs, follow toggle.
+
+## 0.1.0
+
+DeepSeek browser agent: fast and human-like modes, per-step cost.

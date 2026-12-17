@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Cart</title></head>
+<body style="font-family:sans-serif;max-width:520px;margin:40px auto">
+<h1>Your cart</h1>
+<ul id="items"><li>Wireless mouse — $20</li><li>USB-C cable — $9</li></ul>
+<button id="empty">Empty cart</button>
+<p id="out"></p>
+<script>
+document.getElementById('empty').onclick = () => {
+  if (!confirm('Remove all items from the cart?')) { document.getElementById('out').textContent = 'Cancelled'; return; }
+  document.getElementById('items').innerHTML = '';
+  alert('Done: 2 items removed');
+  document.getElementById('out').textContent = 'Cart is empty';
+};
+</script>
+</body></html>

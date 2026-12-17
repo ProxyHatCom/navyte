@@ -1,0 +1,4 @@
+{
+  "desc": { "message": "AI agent for your real Chrome tabs: does tasks on any site — fast scripted or human-like — with any model (DeepSeek, OpenAI, Claude, Gemini, OpenRouter, Ollama, your own server). Shows the cost of every step." },
+  "open": { "message": "Open Navyte" }
+}

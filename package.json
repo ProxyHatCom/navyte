@@ -1,0 +1,20 @@
+{
+  "name": "navyte",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Navyte — AI agent for your real Chrome tabs, with any model and per-step cost",
+  "scripts": {
+    "test": "node --test test/unit/*.test.js",
+    "e2e": "node test/e2e/run.mjs",
+    "zip": "V=$(node -p \"require('./manifest.json').version\") && rm -rf dist && mkdir -p dist && zip -qr dist/navyte-$V.zip manifest.json _locales src icons LICENSE"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ProxyHatCom/navyte.git"
+  }
+}

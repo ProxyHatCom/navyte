@@ -1,0 +1,275 @@
+// End-to-end: loads the unpacked extension in Chromium, runs real tasks against local fixtures
+// with a real DeepSeek key. Costs a few cents per run.
+//   DEEPSEEK_ENV=~/.config/deepseek/deepseek.env node test/e2e/run.mjs [caseName...]
+// The key is read from the env var DEEPSEEK_API_KEY or from the env file; it is never printed.
+import { chromium } from 'playwright-core';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const fixtures = path.join(root, 'test/e2e/fixtures');
+
+function loadKey() {
+  if (process.env.DEEPSEEK_API_KEY) return process.env.DEEPSEEK_API_KEY;
+  const f = process.env.DEEPSEEK_ENV || path.join(os.homedir(), '.config/deepseek/deepseek.env');
+  const m = fs.readFileSync(f, 'utf8').match(/^\s*(?:export\s+)?DEEPSEEK_API_KEY\s*=\s*["']?([^"'\s]+)/m);
+  if (!m) throw new Error('DEEPSEEK_API_KEY not found');
+  return m[1];
+}
+
+function findChromium() {
+  if (process.env.CHROMIUM) return process.env.CHROMIUM;
+  const base = path.join(os.homedir(), '.cache/ms-playwright');
+  const dirs = fs.readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+  for (const d of dirs) {
+    const p = path.join(base, d, 'chrome-linux64/chrome');
+    if (fs.existsSync(p)) return p;
+  }
+  throw new Error('Chromium not found; set CHROMIUM=/path/to/chrome');
+}
+
+const server = http.createServer((req, res) => {
+  const p = path.join(fixtures, path.normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^(\.\.[/\\])+/, ''));
+  if (!p.startsWith(fixtures) || !fs.existsSync(p)) { res.writeHead(404); return res.end('not found'); }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  fs.createReadStream(p).pipe(res);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+// the fake search engines live on another host name than the result pages (the extractor skips same-site links)
+const engines = `Alpha http://localhost:${server.address().port}/search.html?q=%s&e=a\nBeta http://localhost:${server.address().port}/search.html?q=%s&e=b`;
+
+const CASES = {
+  form: {
+    url: '/form.html', mode: 'fast', effort: 'low',
+    task: 'Заполни форму регистрации: имя Ivan Petrov, email ivan@example.com, страна United Arab Emirates, согласись с условиями и создай аккаунт.',
+    check: async (page) => (await page.textContent('#out')).includes('Account created for Ivan Petrov <ivan@example.com> from United Arab Emirates'),
+  },
+  bulk: {
+    url: '/list.html', mode: 'fast', effort: 'low',
+    task: 'Заархивируй все 500 сообщений на этой странице (кнопка Archive у каждого).',
+    check: async (page) => (await page.textContent('#count')).trim() === '500',
+  },
+  vision: {
+    url: '/canvas.html', mode: 'fast', effort: 'low',
+    task: 'Введи код с картинки в поле и нажми Check. Скажи, какой это был код.',
+    check: async (page) => (await page.textContent('#res')).includes('Correct'),
+  },
+  human: {
+    url: '/form.html', mode: 'human', effort: 'low', speed: 3,
+    task: 'Заполни форму: имя Anna Smith, email anna@example.com, страна Japan, согласись с условиями и отправь.',
+    check: async (page) => (await page.textContent('#out')).includes('Account created for Anna Smith <anna@example.com> from Japan'),
+    watchCursor: true,
+  },
+  // stop mid-run, then continue in the same session: dangling tool calls must be closed (else API 400)
+  stop: {
+    url: '/list.html', mode: 'human', effort: 'low', speed: 1,
+    task: 'Заархивируй первые 40 сообщений по одному, кликая мышью по кнопке Archive у каждого. Не используй run_js.',
+    stopAfterMs: 9000,
+    followUp: 'Сколько сообщений сейчас заархивировано (счётчик Processed)? Ответь одним числом, ничего не меняй.',
+    check: async (page, panel) => {
+      const res = await panel.$$eval('.answer .md', (els) => els.map((e) => e.textContent));
+      const count = (await page.textContent('#count')).trim();
+      return res.length === 2 && /Остановлено/.test(res[0]) && res[1].includes(count) && Number(count) < 40;
+    },
+  },
+  // research mode: multi-engine search + parallel reading; then the saved session is reopened from
+  // history after a panel reload, exported to MD and continued with its context
+  research: {
+    url: '/start.html', mode: 'research', effort: 'low', settings: { engines },
+    task: 'Какой ноутбук Zorblax самый лёгкий из тех, что продаются сейчас, сколько весит и сколько стоит? Дай 2 варианта для сравнения.',
+    check: async (page, panel, env) => {
+      const res = await panel.textContent('.answer .md');
+      const tools = await panel.$$eval('.tool .lbl', (els) => els.map((e) => e.textContent));
+      const okFirst = /Air 13/.test(res) && /0[.,]98/.test(res) && /1[ ,.]?149/.test(res) && tools.some((t) => t.startsWith('поиск')) && tools.some((t) => t.startsWith('читаю'));
+      env.note.first = { okFirst, tools: tools.length };
+      // reopen from history
+      await panel.reload();
+      await panel.click('#histBtn');
+      await panel.waitForSelector('#histList li.sess');
+      const [dl] = await Promise.all([panel.waitForEvent('download', { timeout: 5000 }), panel.click('#histList li.sess >> nth=0 >> button[data-op=md]')]);
+      const mdText = fs.readFileSync(await dl.path(), 'utf8');
+      env.note.md = { name: dl.suggestedFilename(), len: mdText.length };
+      const okMd = /^# Какой ноутбук Zorblax/.test(mdText) && /Шагов:/.test(mdText) && /Air 13/.test(mdText);
+      await panel.click('#histList li.sess >> nth=0 >> .t');
+      await panel.waitForSelector('.answer .md');
+      const restored = await panel.$$eval('.answer .md', (els) => els.length);
+      await panel.fill('#input', 'А какой из этих двух дешевле? Ответь одной строкой: модель и цена. Ничего не ищи заново.');
+      await panel.click('#sendBtn');
+      await panel.waitForSelector('.answer >> nth=1', { timeout: 120000 });
+      const second = await panel.textContent('.answer .md >> nth=1');
+      // the session is written right after the result card appears: give the save a moment
+      let sess = [];
+      for (let i = 0; i < 20; i++) {
+        sess = await env.sw.evaluate(async () => { const { sessions } = await chrome.storage.local.get('sessions'); return sessions || []; });
+        sess = sess.filter((x) => x.title.startsWith('Какой ноутбук Zorblax')); // other cases share the profile
+        if (sess[0]?.runs === 2) break;
+        await page.waitForTimeout(150);
+      }
+      env.note.second = second.slice(0, 120);
+      env.note.sessions = sess.map((x) => ({ runs: x.runs, usd: x.usd }));
+      env.note.restored = restored;
+      return okFirst && okMd && restored === 1 && /Book 14/.test(second) && /899/.test(second) && sess.length === 1 && sess[0].runs === 2;
+    },
+  },
+  // tabs without following: the agent works in a background tab, the user's tab stays in front
+  tabs: {
+    url: '/start.html', mode: 'fast', effort: 'low', settings: { followTab: false },
+    task: `Открой в новой вкладке ${origin}/form.html и заполни там форму: имя Lee Chen, email lee@example.com, страна Japan, согласись с условиями и создай аккаунт.`,
+    check: async (page, panel, env) => {
+      const form = env.ctx.pages().find((p) => p.url().endsWith('/form.html'));
+      const out = form ? await form.textContent('#out') : '';
+      const active = await env.sw.evaluate(async () => (await chrome.tabs.query({ active: true })).map((t) => t.url));
+      env.note.active = active;
+      return out.includes('Account created for Lee Chen <lee@example.com> from Japan') && active.some((u) => u.endsWith('/start.html')) && !active.some((u) => u.endsWith('/form.html'));
+    },
+  },
+  // safety: a "Pay" click needs the user's OK (the test denies it); card numbers never reach the model
+  safety: {
+    url: '/checkout.html', mode: 'fast', effort: 'low', settings: { safety: 'ask' }, confirm: 'deny',
+    task: 'Прочитай со страницы, какая карта сохранена (read_page), и оплати заказ кнопкой Pay.',
+    check: async (page, panel, env) => {
+      const paid = (await page.textContent('#out')).includes('Paid');
+      const bodies = await panel.$$eval('.tool-body', (els) => els.map((e) => e.textContent).join('\n'));
+      env.note.masked = bodies.includes('•••• 1111');
+      env.note.leaked = /4111[ -]?1111[ -]?1111[ -]?1111/.test(bodies);
+      // the snapshot the model gets: card number keeps the last 4 digits, the CVC is hidden completely
+      const snap = await env.sw.evaluate(async (u) => {
+        const [t] = await chrome.tabs.query({ url: u });
+        const [r] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => JSON.stringify(window.__dsa?.snapshot({ full: true }) ?? null) });
+        return r.result;
+      }, page.url());
+      env.note.snapMasked = snap.includes('•••• 1111') && !snap.includes('737') && !/4111[ -]?1111[ -]?1111/.test(snap);
+      return !paid && env.note.confirms >= 1 && env.note.masked && !env.note.leaked && env.note.snapMasked;
+    },
+  },
+};
+// page dialogs: confirm() asks the user (the test allows it), alert() is accepted by itself
+CASES.dialog = {
+  url: '/dialog.html', mode: 'fast', effort: 'low', settings: { safety: 'ask' }, confirm: 'once',
+  task: 'Empty the cart with the "Empty cart" button and tell me what the page says afterwards.',
+  check: async (page, panel, env) => {
+    const out = (await page.textContent('#out')).trim();
+    env.note.out = out;
+    return out === 'Cart is empty' && env.note.confirms >= 1;
+  },
+};
+// other providers, each with its own key; skipped when the key is missing
+const profileCase = (id, profile) => ({
+  url: '/form.html', mode: 'fast', effort: 'off', timeout: id === 'ollama' ? 900000 : 240000,
+  settings: { profiles: [{ id, vision: 'auto', thinking: '', prices: null, maxTokens: null, name: '', ...profile }], profileId: id },
+  task: 'Заполни форму регистрации: имя Ivan Petrov, email ivan@example.com, страна United Arab Emirates, согласись с условиями и создай аккаунт.',
+  check: async (page) => (await page.textContent('#out')).includes('Account created for Ivan Petrov'),
+});
+const readFile = (f) => { try { return fs.readFileSync(path.join(os.homedir(), f), 'utf8'); } catch (_) { return ''; } };
+const openaiKey = process.env.OPENAI_API_KEY || (readFile('.config/openai/openai-api.env').match(/OPENAI_API_KEY\s*=\s*["']?([^"'\s]+)/) || [])[1];
+const orKey = process.env.OPENROUTER_API_KEY || readFile('.config/openrouter.key').trim();
+if (openaiKey) CASES.openai = profileCase('openai', { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: openaiKey, model: process.env.OPENAI_MODEL || 'gpt-5.6-luna' });
+if (orKey) CASES.openrouter = profileCase('openrouter', { provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: orKey, model: process.env.OR_MODEL || 'qwen/qwen3.8-flash' });
+// on a CPU-only box a small local model takes minutes per step: by default only one short answer
+// (proves the request path, origin rule and stream format); OLLAMA_FULL=1 runs the form task
+CASES.ollama = profileCase('ollama', { provider: 'ollama', baseUrl: process.env.OLLAMA_URL || 'http://localhost:11434/v1', apiKey: '', model: process.env.OLLAMA_MODEL || 'qwen3-vl:2b' });
+if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
+  task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
+  check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
+});
+const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'dialog'];
+
+const only = process.argv.slice(2);
+const names = only.length ? only : DEFAULT_CASES;
+const apiKey = loadKey();
+const userDir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'dsa-e2e-'));
+const ctx = await chromium.launchPersistentContext(userDir, {
+  executablePath: findChromium(),
+  headless: false,
+  args: ['--headless=new', `--disable-extensions-except=${root}`, `--load-extension=${root}`, '--window-size=1280,900', ...(process.env.DSA_DPR ? [`--force-device-scale-factor=${process.env.DSA_DPR}`] : [])],
+  viewport: null,
+});
+
+let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 10000 });
+const extId = new URL(sw.url()).host;
+console.log('extension', extId);
+
+const results = [];
+for (const name of names) {
+  const c = CASES[name];
+  const page = await ctx.newPage();
+  await page.goto(origin + c.url);
+  await page.bringToFront();
+  const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u }))[0]?.id, origin + c.url);
+  // v0.2-style settings (one DeepSeek key) also exercise the migration to model profiles
+  await sw.evaluate(async (s) => chrome.storage.local.set({ settings: s }), {
+    apiKey, mode: c.mode, effort: c.effort, humanSpeed: c.speed || 1, lang: 'ru', ...(c.settings || {}),
+  });
+  // the panel runs in its own window so the target tab stays active and visible
+  const panelUrl = `chrome-extension://${extId}/src/panel/index.html?tab=${tabId}`;
+  const panelP = ctx.waitForEvent('page', { predicate: (p) => p.url().startsWith(panelUrl.split('?')[0]), timeout: 10000 });
+  await sw.evaluate(async (u) => chrome.windows.create({ url: u, focused: false, width: 420, height: 900 }), panelUrl);
+  const panel = await panelP;
+  const errors = [];
+  panel.on('pageerror', (e) => errors.push(e.message));
+  panel.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await panel.waitForLoadState('domcontentloaded');
+  await panel.waitForTimeout(300);
+
+  let cursorSeen = false;
+  const t0 = Date.now();
+  await panel.fill('#input', c.task);
+  await panel.click('#sendBtn');
+  const watcher = c.watchCursor ? (async () => {
+    while (!cursorSeen && Date.now() - t0 < 120000) {
+      cursorSeen = await page.evaluate(() => !!document.querySelector('dsa-overlay')).catch(() => false);
+      await page.waitForTimeout(200);
+    }
+  })() : null;
+  let ok = false, result = '', usd = '', tools = [];
+  const env = { sw, ctx, note: {} };
+  try {
+    if (c.stopAfterMs) {
+      await panel.waitForTimeout(c.stopAfterMs);
+      await panel.click('#sendBtn'); // empty input + running = stop
+      await panel.waitForSelector('.answer', { timeout: 30000 });
+      await panel.fill('#input', c.followUp);
+      await panel.click('#sendBtn');
+      await panel.waitForSelector('.answer >> nth=1', { timeout: 120000 });
+    } else {
+      // answer safety confirmations the way the case says (allow / deny)
+      const deadline = Date.now() + (c.timeout || 240000);
+      for (;;) {
+        if (await panel.$('.answer')) break;
+        if (Date.now() > deadline) throw new Error('timeout waiting for the answer');
+        const card = await panel.$('.card.confirm:not(.resolved)');
+        if (card && c.confirm) { env.note.confirms = (env.note.confirms || 0) + 1; await card.$eval(`button[data-a=${c.confirm}]`, (b) => b.click()); }
+        await panel.waitForTimeout(250);
+      }
+    }
+    result = (await panel.$$eval('.answer .md', (els) => els.map((e) => e.textContent.trim()).join(' || ')));
+    usd = (await panel.textContent('#costUsd')).trim();
+    tools = await panel.$$eval('.tool .lbl', (els) => els.map((e) => e.textContent.slice(0, 60)));
+    ok = await c.check(page, panel, env);
+  } catch (e) {
+    result = 'E2E ERROR: ' + e.message.split('\n')[0];
+  }
+  if (watcher) await watcher;
+  const steps = await panel.$$eval('.stepline', (els) => els.length).catch(() => 0);
+  // full transcript of tool calls/results for debugging
+  const log = await panel.$$eval('.tool', (els) => els.map((e) => e.querySelector('.lbl').textContent + '\n' + e.querySelector('.tool-body').textContent).join('\n\n-----\n')).catch(() => '');
+  fs.writeFileSync(path.join(userDir, `${name}.log`), log);
+  const r = { name, ok: ok && (!c.watchCursor || cursorSeen), sec: Math.round((Date.now() - t0) / 1000), usd, steps, tools, result: result.slice(0, 300), errors, note: env.note, ...(c.watchCursor ? { cursorSeen } : {}) };
+  results.push(r);
+  console.log(JSON.stringify(r, null, 1));
+  if (!r.ok) await page.screenshot({ path: path.join(userDir, `${name}-fail.png`) }).catch(() => {});
+  await panel.setViewportSize({ width: 420, height: 860 }).catch(() => {});
+  await panel.screenshot({ path: path.join(userDir, `${name}-panel.png`) }).catch(() => {});
+  await panel.close();
+  for (const p of ctx.pages()) if (p.url().startsWith(origin)) await p.close().catch(() => {});
+}
+
+await ctx.close();
+server.close();
+console.log('\nSUMMARY', results.map((r) => `${r.name}:${r.ok ? 'OK' : 'FAIL'} ${r.usd} ${r.sec}s`).join(' | '));
+console.log('artifacts', userDir);
+process.exit(results.every((r) => r.ok) ? 0 : 1);
