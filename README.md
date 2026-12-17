@@ -58,7 +58,7 @@ The agent needs a model with **tool calling**. For screenshots (canvas, images, 
 <details>
 <summary><b>Local and self-hosted models</b></summary>
 
-- **Ollama** works out of the box — Navyte strips the extension origin from requests to local addresses, so no `OLLAMA_ORIGINS` setup is needed. Use a model with tools (and vision for screenshots), e.g. `qwen3-vl`. Give it room: the agent's instructions and a page take 4–10k tokens, so set the context to 16k or more (`OLLAMA_CONTEXT_LENGTH=16384`, or the context slider in the Ollama app) — the 4k default cuts the conversation.
+- **Ollama** works out of the box — Navyte strips the extension origin from requests to local addresses, so no `OLLAMA_ORIGINS` setup is needed. Use a model with tools (and vision for screenshots), e.g. `qwen3-vl:8b-instruct`. *Thinking* builds (the default `qwen3-vl` tags) always reason before answering, whatever the Thinking setting — slow without a GPU; pick `-instruct` tags for speed. Give it room: the agent's instructions and a page take 4–10k tokens, so set the context to 16k or more (`OLLAMA_CONTEXT_LENGTH=16384`, or the context slider in the Ollama app) — the 4k default cuts the conversation.
 - **LM Studio:** start the server in the *Developer* tab and load a model that supports tool use.
 - **llama.cpp server:** start with `--jinja` (tool calls) and `-c 16384` or more.
 - **vLLM:** start with `--enable-auto-tool-choice --tool-call-parser hermes` (Qwen) or the parser for your model. Set *Reasoning parameter* to *qwen* to switch Qwen's thinking on and off from the panel.

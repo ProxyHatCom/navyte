@@ -171,7 +171,7 @@ if (openaiKey) CASES.openai = profileCase('openai', { provider: 'openai', baseUr
 if (orKey) CASES.openrouter = profileCase('openrouter', { provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: orKey, model: process.env.OR_MODEL || 'qwen/qwen3.8-flash' });
 // on a CPU-only box a small local model takes minutes per step: by default only one short answer
 // (proves the request path, origin rule and stream format); OLLAMA_FULL=1 runs the form task
-CASES.ollama = profileCase('ollama', { provider: 'ollama', baseUrl: process.env.OLLAMA_URL || 'http://localhost:11434/v1', apiKey: '', model: process.env.OLLAMA_MODEL || 'qwen3-vl:2b' });
+CASES.ollama = profileCase('ollama', { provider: 'ollama', baseUrl: process.env.OLLAMA_URL || 'http://localhost:11434/v1', apiKey: '', model: process.env.OLLAMA_MODEL || 'qwen3-vl:2b-instruct' });
 if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
   task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
   check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
