@@ -84,7 +84,7 @@ const en = {
 
   newModel: 'New model', provider: 'Provider', pName: 'Name', optional: 'optional', baseUrl: 'Base URL',
   apiKey: 'API key', keyHint: 'Stored only in this browser.', getKey: 'Get a key', keyOptional: 'not needed for local servers',
-  modelId: 'Model', loadModels: 'Load list', modelsLoaded: '{n} models', vision: 'Sees images', vision_auto: 'Auto', vision_on: 'Yes', vision_off: 'No',
+  modelId: 'Model', loadModels: 'Load list', loadModelsFirst: 'Press “Load list” to see the models', modelList: 'Model list', modelsLoaded: '{n} models', vision: 'Sees images', vision_auto: 'Auto', vision_on: 'Yes', vision_off: 'No',
   advanced: 'Advanced', thinkingStyle: 'Reasoning parameter', style_default: 'Preset default', style_none: 'Don\'t send',
   prices: 'Price, $ per 1M tokens', priceIn: 'Input', priceCached: 'Cached', priceOut: 'Output',
   priceSrc_deepseek: 'DeepSeek price list, −50% off-peak', priceSrc_usage: 'Exact cost reported by OpenRouter',
@@ -190,7 +190,7 @@ const ru = {
 
   newModel: 'Новая модель', provider: 'Провайдер', pName: 'Название', optional: 'необязательно', baseUrl: 'Base URL',
   apiKey: 'API-ключ', keyHint: 'Хранится только в этом браузере.', getKey: 'Получить ключ', keyOptional: 'для локальных серверов не нужен',
-  modelId: 'Модель', loadModels: 'Загрузить список', modelsLoaded: 'моделей: {n}', vision: 'Видит изображения', vision_auto: 'Авто', vision_on: 'Да', vision_off: 'Нет',
+  modelId: 'Модель', loadModels: 'Загрузить список', loadModelsFirst: 'Нажмите «Загрузить список», чтобы увидеть модели', modelList: 'Список моделей', modelsLoaded: 'моделей: {n}', vision: 'Видит изображения', vision_auto: 'Авто', vision_on: 'Да', vision_off: 'Нет',
   advanced: 'Дополнительно', thinkingStyle: 'Параметр размышлений', style_default: 'Как у провайдера', style_none: 'Не отправлять',
   prices: 'Цена, $ за 1M токенов', priceIn: 'Вход', priceCached: 'Из кэша', priceOut: 'Выход',
   priceSrc_deepseek: 'Прайс DeepSeek, вне пика −50%', priceSrc_usage: 'Точную цену сообщает OpenRouter',

@@ -149,4 +149,4 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT); they are trademarks of their owners and only name the provider.

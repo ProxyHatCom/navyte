@@ -5,7 +5,8 @@ import { PROVIDERS, THINKING_STYLES, preset, newProfile, resolve, migrate, activ
 import { DEFAULT_ENGINES, closeOrphanTabs } from '../agent/research.js';
 import { BRAND } from '../brand.js';
 import { md, esc } from './md.js';
-import { icon, TOOL_ICON, PROVIDER_MARK } from './icons.js';
+import { icon, TOOL_ICON } from './icons.js';
+import { providerLogo } from './logos.js';
 import { t, setLang, applyDom, locale } from './i18n.js';
 import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, saveSession, deleteSession, clearSessions, locked } from './sessions.js';
 
@@ -440,7 +441,7 @@ $('#costBtn').onclick = (e) => {
 };
 
 // ---------------------------------------------------------------- floating menus
-function openFloat(el, anchor) {
+function openFloat(el, anchor, focus = true) {
   if (anchor) {
     const r = anchor.getBoundingClientRect();
     const below = r.top < innerHeight / 2;
@@ -450,23 +451,27 @@ function openFloat(el, anchor) {
     anchor.setAttribute('aria-expanded', 'true');
     el._anchor = anchor;
   }
+  clearTimeout(el._closing); // reopened while its close animation runs: it must stay open
   el.classList.remove('out');
   el.hidden = false;
-  $('.mi[aria-checked="true"], .mi', el)?.focus({ preventScroll: true });
+  if (focus) $('.mi[aria-checked="true"], .mi', el)?.focus({ preventScroll: true });
 }
 function closeFloat(el) {
   if (el.hidden || el.classList.contains('out')) return;
   el._anchor?.setAttribute('aria-expanded', 'false');
   el.classList.add('out');
-  setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 140);
+  el._closing = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 140);
 }
 function closeFloats() { $$('.menu, .pop').forEach(closeFloat); }
 document.addEventListener('click', (e) => { if (!e.target.closest('.menu, .pop, [aria-haspopup]')) closeFloats(); });
-function menuItem({ v, ico, mark, title, sub, checked }) {
-  return `<button class="mi" role="menuitemradio" aria-checked="${!!checked}" data-v="${esc(v)}">${mark ? `<span class="mark">${esc(mark)}</span>` : ico ? icon(ico) : ''}<span class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${checked !== undefined ? `<span class="ck">${icon('check')}</span>` : ''}</button>`;
+// provider tile: its logo; a custom server gets a globe
+const markHtml = (provider) => `<span class="mark">${providerLogo(provider) || icon('globe')}</span>`;
+function menuItem({ v, ico, provider, title, sub, checked }) {
+  return `<button class="mi" role="menuitemradio" aria-checked="${!!checked}" data-v="${esc(v)}">${provider ? markHtml(provider) : ico ? icon(ico) : ''}<span class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${checked !== undefined ? `<span class="ck">${icon('check')}</span>` : ''}</button>`;
 }
+const isOpen = (el) => !el.hidden && !el.classList.contains('out');
 function toggleMenu(menu, anchor, html, onPick) {
-  if (!menu.hidden) return closeFloat(menu);
+  if (isOpen(menu)) return closeFloat(menu);
   closeFloats();
   menu.innerHTML = html;
   menu.onclick = (e) => { const b = e.target.closest('.mi'); if (!b) return; closeFloat(menu); onPick(b.dataset.v); };
@@ -474,7 +479,7 @@ function toggleMenu(menu, anchor, html, onPick) {
 }
 $('#modelBtn').onclick = (e) => {
   e.stopPropagation();
-  const items = settings.profiles.map((p) => menuItem({ v: p.id, mark: PROVIDER_MARK[p.provider] || '/v1', title: profileLabel(p), sub: `${preset(p).label}${p.model && p.name ? ' · ' + p.model : ''}`, checked: p.id === settings.profileId })).join('');
+  const items = settings.profiles.map((p) => menuItem({ v: p.id, provider: p.provider, title: profileLabel(p), sub: `${preset(p).label}${p.model && p.name ? ' · ' + p.model : ''}`, checked: p.id === settings.profileId })).join('');
   toggleMenu($('#modelMenu'), e.currentTarget, `${items}${items ? '<hr>' : ''}${menuItem({ v: '+add', ico: 'plus', title: t('addModel') })}${items ? menuItem({ v: '+manage', ico: 'gear', title: t('manageModels') }) : ''}`, (v) => {
     if (v === '+add') return openProfile(null);
     if (v === '+manage') return openSheet('settings');
@@ -523,7 +528,7 @@ function renderChrome() {
 }
 function renderWelcome() {
   const order = ['deepseek', 'openrouter', 'openai', 'anthropic', 'gemini', 'ollama', 'lmstudio', 'custom'];
-  $('#welcomeProviders').innerHTML = order.map((k) => `<button class="prow" data-p="${k}"><span class="mark">${esc(PROVIDER_MARK[k])}</span><span class="t"><b>${esc(PROVIDERS[k].label)}${k === 'deepseek' ? ` · ${esc(t('recommended'))}` : ''}</b><small>${esc(t('pn_' + k))}</small></span><span class="go">${icon('chevronRight')}</span></button>`).join('');
+  $('#welcomeProviders').innerHTML = order.map((k) => `<button class="prow" data-p="${k}">${markHtml(k)}<span class="t"><b>${esc(PROVIDERS[k].label)}${k === 'deepseek' ? ` · ${esc(t('recommended'))}` : ''}</b><small>${esc(t('pn_' + k))}</small></span><span class="go">${icon('chevronRight')}</span></button>`).join('');
 }
 $('#welcomeProviders').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) openProfile(null, b.dataset.p); };
 
@@ -654,6 +659,7 @@ function openSheet(id) {
   $('[data-close]', el).focus({ preventScroll: true });
 }
 function closeSheet(el) {
+  closeFloats(); // a menu opened from the sheet (the model list) must not stay over the panel
   el.classList.add('out');
   setTimeout(() => {
     el.hidden = true; el.classList.remove('out');
@@ -712,7 +718,7 @@ function renderProfiles() {
   const rows = settings.profiles.map((p) => {
     const rp = resolve(p);
     const on = p.id === settings.profileId;
-    return `<button class="prow" data-id="${esc(p.id)}"><span class="mark">${esc(PROVIDER_MARK[p.provider] || '/v1')}</span><span class="t"><b>${esc(profileLabel(p))}</b><small>${esc(preset(p).label)} · ${esc(rp.model || '—')}${rp.local ? ' · local' : ''}</small></span>${on ? `<span class="badge">${esc(t('active'))}</span>` : ''}<span class="go">${icon('chevronRight')}</span></button>`;
+    return `<button class="prow" data-id="${esc(p.id)}">${markHtml(p.provider)}<span class="t"><b>${esc(profileLabel(p))}</b><small>${esc(preset(p).label)} · ${esc(rp.model || '—')}${rp.local ? ' · local' : ''}</small></span>${on ? `<span class="badge">${esc(t('active'))}</span>` : ''}<span class="go">${icon('chevronRight')}</span></button>`;
   }).join('');
   $('#profileList').innerHTML = rows + `<button class="prow add" data-id="+"><span class="mark">${icon('plus')}</span><span class="t"><b>${esc(t('addModel'))}</b></span></button>`;
 }
@@ -730,12 +736,12 @@ function openProfile(p, provider) {
   $('#pTitle').textContent = p ? profileLabel(p) : t('newModel');
   $('#pDelete').hidden = !p;
   $('#pDelete').classList.remove('armed'); $('#pDelete').textContent = t('delete');
-  $('#pProviders').innerHTML = Object.entries(PROVIDERS).map(([k, v]) => `<button role="radio" data-v="${k}" aria-checked="false"><span class="mark">${esc(PROVIDER_MARK[k])}</span>${esc(v.label)}</button>`).join('');
+  $('#pProviders').innerHTML = Object.entries(PROVIDERS).map(([k, v]) => `<button role="radio" data-v="${k}" aria-checked="false">${markHtml(k)}${esc(v.label)}</button>`).join('');
   $('#pStyle').innerHTML = `<option value="">${esc(t('style_default'))}</option>` + THINKING_STYLES.map((s) => `<option value="${s}">${esc(s === 'none' ? t('style_none') : s)}</option>`).join('');
   fillProfile();
   $('#pTestOut').textContent = ''; $('#pTestOut').className = '';
   $('#pModelsInfo').textContent = '';
-  $('#pModels').innerHTML = '';
+  loadedModels = [];
   openSheet('profile');
   if (!editing.apiKey && !preset(editing).keyless) setTimeout(() => $('#pKey').focus(), 300);
 }
@@ -807,6 +813,7 @@ $('#pProviders').onclick = (e) => {
   if (b.dataset.v !== editing.provider) editing.apiKey = ''; // never send one provider's key to another
   editing.provider = b.dataset.v;
   editing.detected = null;
+  loadedModels = []; // another provider's list
   if (editing.provider === 'openrouter' || old.pricing === 'catalog' || next.pricing === 'catalog') loadCatalog(true).then(renderPriceSrc);
   fillProfile();
 };
@@ -816,15 +823,85 @@ $('#pKeyShow').onclick = () => { const k = $('#pKey'); k.type = k.type === 'pass
 $('#pLoad').onclick = async () => {
   const info = $('#pModelsInfo');
   info.textContent = t('testing');
+  // a reply for another editor / provider / server (changed while loading) is dropped
+  const asked = readProfile();
+  const ed = editing, prov = asked.provider, url = asked.baseUrl; // readProfile updates editing in place
+  const same = () => editing === ed && editing.provider === prov && ($('#pBase').value.trim() || preset(editing).baseUrl) === url
+    && !$('#profile').hidden && !$('#profile').classList.contains('out');
   try {
-    await withProfileRules(readProfile());
-    const list = await listModels(readProfile());
-    $('#pModels').innerHTML = list.map((m) => `<option value="${esc(m.id)}">`).join('');
+    await withProfileRules(asked);
+    const list = await listModels(asked);
+    if (!same()) return;
+    loadedModels = list;
     info.textContent = t('modelsLoaded', { n: list.length });
     if (!$('#pModel').value && list[0]) { $('#pModel').value = list[0].id; renderPriceSrc(); }
-    $('#pModel').focus();
-  } catch (e) { info.textContent = '✗ ' + e.message; }
+    if (list.length) openModelList(''); else $('#pModel').focus();
+  } catch (e) { if (same()) info.textContent = '✗ ' + e.message; }
 };
+// Model ids for the profile: the preset's known models and what "Load list" fetched. A native
+// <datalist> only shows options matching the text already in the field (the default model), so the
+// other models could not be picked: this list always shows all of them, filtered only while typing.
+let loadedModels = [];
+function modelChoices(filter = '') {
+  const ids = [...new Set([...(preset(editing).models || []), ...loadedModels.map((m) => m.id)])];
+  const f = filter.trim().toLowerCase();
+  return f ? ids.filter((id) => id.toLowerCase().includes(f)) : ids;
+}
+function openModelList(filter, focus = true) {
+  const menu = $('#pModelsMenu');
+  const ids = modelChoices(filter);
+  if (!ids.length) return closeFloat(menu);
+  const cur = $('#pModel').value.trim();
+  const vis = new Map(loadedModels.map((m) => [m.id, m.vision]));
+  menu.innerHTML = ids.map((id) => menuItem({ v: id, title: id, sub: vis.get(id) ? t('vision') : '', checked: id === cur })).join('');
+  $$('.mi', menu).forEach((b) => { b.tabIndex = -1; }); // one tab stop: arrows move inside, Tab leaves
+  menu.onclick = (e) => { const b = e.target.closest('.mi'); if (b) pickModel(b.dataset.v); };
+  const anchor = $('#pModel').closest('.combo');
+  menu.style.minWidth = anchor.getBoundingClientRect().width + 'px';
+  openFloat(menu, anchor, focus);
+  // the ▾ button is what is "expanded" (closeFloat resets it), not the wrapper the list is placed under
+  anchor.removeAttribute('aria-expanded');
+  menu._anchor = $('#pModelsBtn');
+  menu._anchor.setAttribute('aria-expanded', 'true');
+}
+function pickModel(id) {
+  closeFloat($('#pModelsMenu'));
+  $('#pModel').value = id;
+  renderPriceSrc();
+  $('#pModel').focus();
+}
+$('#pModelsBtn').onclick = (e) => {
+  e.stopPropagation();
+  const menu = $('#pModelsMenu');
+  if (isOpen(menu)) return closeFloat(menu);
+  if (!modelChoices().length) { toast(t('loadModelsFirst')); return; }
+  openModelList('');
+};
+$('#pModel').addEventListener('input', () => { if (modelChoices().length) openModelList($('#pModel').value, false); });
+$('#pModel').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  const menu = $('#pModelsMenu');
+  if (!isOpen(menu)) openModelList('');
+  else $('.mi', menu)?.focus();
+});
+// arrows move through the list; Enter picks (it is a button); Escape closes (document handler)
+$('#pModelsMenu').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const items = $$('.mi', e.currentTarget);
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowUp' && i <= 0) return $('#pModel').focus();
+  items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+});
+$('#profile .sheet-body').addEventListener('scroll', () => closeFloat($('#pModelsMenu')), { passive: true });
+for (const el of [$('#pModel'), $('#pModelsBtn'), $('#pModelsMenu')]) {
+  el.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget;
+    if (to && (to.closest('.combo') === $('#pModel').closest('.combo') || $('#pModelsMenu').contains(to))) return;
+    closeFloat($('#pModelsMenu'));
+  });
+}
 $('#pTest').onclick = async () => {
   const out = $('#pTestOut');
   out.className = ''; out.textContent = t('testing');

@@ -22,6 +22,7 @@
 </header>
 
 <div class="menu" id="modelMenu" role="menu" hidden></div>
+<div class="menu list over" id="pModelsMenu" role="menu" hidden></div>
 <div class="pop" id="costPop" role="dialog" hidden></div>
 
 <main class="feed" id="feed">
@@ -135,8 +136,7 @@
         <small><span data-i18n="keyHint"></span> <a id="pKeyLink" target="_blank" rel="noopener" data-i18n="getKey"></a></small>
       </label>
       <label class="row col"><span data-i18n="modelId"></span>
-        <span class="field-row"><input id="pModel" list="pModels" spellcheck="false" autocomplete="off"><button class="btn small" id="pLoad" data-i18n="loadModels"></button></span>
-        <datalist id="pModels"></datalist>
+        <span class="field-row"><span class="combo"><input id="pModel" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="pModelsMenu"><button class="ib sm" id="pModelsBtn" data-icon="chevronDown" aria-haspopup="menu" aria-expanded="false" aria-controls="pModelsMenu" data-i18n-aria="modelList"></button></span><button class="btn small" id="pLoad" data-i18n="loadModels"></button></span>
         <small id="pModelsInfo"></small>
       </label>
       <label class="row col"><span data-i18n="baseUrl"></span><input id="pBase" spellcheck="false" autocomplete="off"></label>

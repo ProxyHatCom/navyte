@@ -159,9 +159,17 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .mark {
   width: 28px; height: 28px; border-radius: 8px; flex: none;
   display: grid; place-items: center;
-  font: 650 10.5px/1 var(--font); letter-spacing: .02em;
-  color: var(--text-2); background: var(--surface); border: 1px solid var(--line);
+  color: var(--text); background: var(--surface); border: 1px solid var(--line);
 }
+.mark .logo { width: 17px; height: 17px; }
+.mark .i { width: 16px; height: 16px; color: var(--text-2); }
+/* the model-id list in the profile editor: above the sheet, scrolls when long */
+.menu.over { z-index: 40; }
+.menu.list { max-height: min(320px, 50vh); overflow-y: auto; }
+.combo { flex: 1; min-width: 0; display: flex; align-items: center; position: relative; }
+.combo input { flex: 1; min-width: 0; }
+.sheet .combo input:not([type=range]) { padding-right: 34px; } /* room for the ▾ button */
+.combo .ib { position: absolute; right: 3px; color: var(--text-2); }
 
 .pop { right: 8px; top: 50px; width: 260px; padding: 12px 14px; font-size: 13px; --origin: top right; }
 .pop .kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }

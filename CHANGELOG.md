@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 — 2026-12-17
+
+- **Model list you can actually open:** after "Load list" (and from the ▾ button even before it) every model of the provider is shown; typing filters it, arrow keys and Enter pick. The browser's built-in suggestion list showed only models matching the name already in the field, so the other models could not be picked.
+- **Provider logos** (DeepSeek, OpenAI, Claude, Gemini, OpenRouter, Ollama, LM Studio) instead of letter tiles, in light and dark themes.
+- A menu reopened while it was closing no longer disappears.
+
 ## 1.0.1 — 2026-12-17
 
 - **Privacy fix:** scripts the agent runs on a page (`run_js`) could return the value of a card, CVV or password field to the model. Their results (and the page state after them) now go through the same masking as page text, card numbers split by markup included, and the values of password, card and CVV fields are cut out — best effort, since a script is code; *Strict* asks before every script.

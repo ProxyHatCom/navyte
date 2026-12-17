@@ -145,4 +145,4 @@ npm run zip                       # dist/navyte-<версия>.zip
 
 ## Лицензия
 
-[MIT](LICENSE)
+[MIT](LICENSE). Логотипы провайдеров — из [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT); это товарные знаки их владельцев, они только обозначают провайдера.

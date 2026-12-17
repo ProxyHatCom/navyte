@@ -51,8 +51,3 @@ export function icon(name, cls = '') {
 }
 
 export const TOOL_ICON = (name) => icon(P[name] ? name : 'dot');
-
-// monogram tiles for providers (no third-party logos)
-export const PROVIDER_MARK = {
-  deepseek: 'DS', openai: 'AI', anthropic: 'A', gemini: 'G', openrouter: 'OR', ollama: 'OL', lmstudio: 'LM', custom: '/v1',
-};
