@@ -63,7 +63,7 @@ const en = {
   confirm_budget: 'This task has spent {label} — more than your limit. Continue?',
   secret_password: 'password field', secret_card: 'card field', thisPage: 'this page',
   allowOnce: 'Allow', allowTask: 'Allow for this task', allowSite: 'Always on {host}', deny: 'Deny',
-  continue: 'Continue', stopTask: 'Stop', allowed: 'Allowed', denied: 'Denied',
+  continue: 'Continue', stopTask: 'Stop', allowed: 'Allowed', denied: 'Denied', answeredInPage: 'Answered in the page\'s dialog',
 
   sModels: 'Models', sAgent: 'Agent', sSafety: 'Safety', sResearch: 'Research', sAppearance: 'Appearance', sAbout: 'About',
   maxSteps: 'Max steps per task', compactAt: 'Compact history after, tokens', humanSpeed: '“Human” mode speed',
@@ -169,7 +169,7 @@ const ru = {
   confirm_budget: 'Задача потратила {label} — больше вашего лимита. Продолжить?',
   secret_password: 'поле пароля', secret_card: 'поле банковской карты', thisPage: 'этой странице',
   allowOnce: 'Разрешить', allowTask: 'Разрешать в этой задаче', allowSite: 'Всегда на {host}', deny: 'Запретить',
-  continue: 'Продолжить', stopTask: 'Остановить', allowed: 'Разрешено', denied: 'Запрещено',
+  continue: 'Продолжить', stopTask: 'Остановить', allowed: 'Разрешено', denied: 'Запрещено', answeredInPage: 'Ответ дан в окне страницы',
 
   sModels: 'Модели', sAgent: 'Агент', sSafety: 'Безопасность', sResearch: 'Исследование', sAppearance: 'Оформление', sAbout: 'О программе',
   maxSteps: 'Макс. шагов за задачу', compactAt: 'Сжимать историю после, токенов', humanSpeed: 'Скорость режима «как человек»',

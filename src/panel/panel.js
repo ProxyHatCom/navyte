@@ -307,6 +307,7 @@ function onEvent(type, d) {
       break;
     }
     case 'confirm': renderConfirm(d); break;
+    case 'confirmGone': confirmGone(d.ok); break;
     case 'trustSite': {
       if (d.host && !settings.trustedSites.includes(d.host)) { settings.trustedSites.push(d.host); saveSettings(); }
       break;
@@ -338,9 +339,10 @@ function renderConfirm(d) {
   setTitle(t('confirmTitle'));
   const log = { k: 'confirm', text, ans: '' };
   logPush(log);
+  liveConfirm = { el, log };
   el.querySelector('.c-acts').onclick = (e) => {
     const b = e.target.closest('button[data-a]');
-    if (!b || !agent) return;
+    if (!b || !agent || el.classList.contains('resolved')) return;
     const a = b.dataset.a;
     log.ans = a;
     resolveCard(el, a !== 'deny');
@@ -348,9 +350,17 @@ function renderConfirm(d) {
   };
   $('button.primary', el)?.focus();
 }
-function resolveCard(el, ok) {
+// the page dialog was answered in Chrome's own window: its card is no longer a question
+let liveConfirm = null;
+function confirmGone(ok) {
+  const c = liveConfirm;
+  if (!c || c.el.classList.contains('resolved')) return;
+  c.log.ans = ok ? 'once' : 'deny';
+  resolveCard(c.el, ok, 'answeredInPage');
+}
+function resolveCard(el, ok, key) {
   el.classList.add('resolved');
-  el.insertAdjacentHTML('beforeend', `<div class="c-res">${icon(ok ? 'check' : 'x')}<span>${esc(t(ok ? 'allowed' : 'denied'))}</span></div>`);
+  el.insertAdjacentHTML('beforeend', `<div class="c-res">${icon(ok ? 'check' : 'x')}<span>${esc(t(key || (ok ? 'allowed' : 'denied')))}</span></div>`);
 }
 
 function finishRun(d) {

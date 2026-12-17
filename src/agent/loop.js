@@ -56,7 +56,9 @@ export class Agent {
     this.browser.onDetach = (reason) => {
       if (this.running && reason === 'canceled_by_user') this.stop(this.t('debugCanceled'));
     };
-    this.browser.onDialog = (p, answer) => this.handleDialog(p, answer);
+    this.browser.onDialog = (p, answer, tabId) => this.handleDialog(p, answer, tabId);
+    this.browser.onDialogClosed = (p, tabId) => this.dialogClosed(p, tabId);
+    this.dialogs = new Map(); // tabId → the page dialog open there
     this.dialogNotes = [];
     this.messages = [];
     this.lastState = null;
@@ -103,10 +105,10 @@ export class Agent {
   // ---- safety ----------------------------------------------------------------
   get llm() { return this.settings.llm || {}; }
   get tools() { return this.llm.vision === false ? TOOLS.filter((t) => t.function.name !== 'screenshot') : TOOLS; }
-  resolveConfirm(ans) { const p = this.pendingConfirm; if (p) { this.pendingConfirm = null; p(ans); } }
+  resolveConfirm(ans) { const p = this.pendingConfirm; if (p) { this.pendingConfirm = null; this.confirmFor = null; p(ans); } }
 
-  // ask the user before a risky step; true = go ahead
-  async confirm(kind, host, label) {
+  // ask the user before a risky step; true = go ahead. `about` tags the card (a page dialog)
+  async confirm(kind, host, label, about = null) {
     const s = this.settings;
     const key = kind + '|' + host;
     if (kind !== 'budget') {
@@ -115,25 +117,47 @@ export class Agent {
       if (this.allowed.has(key)) return true;
     }
     this.emit('confirm', { kind, host, label });
-    const ans = await new Promise((r) => { this.pendingConfirm = r; });
+    const ans = await new Promise((r) => { this.pendingConfirm = r; this.confirmFor = about; });
     this.checkStop();
     if (ans === 'task') this.allowed.add(key);
     if (ans === 'site' && host) this.emit('trustSite', { host });
-    return !!ans && ans !== 'deny';
+    return !!ans && ans !== 'deny' && ans !== 'gone';
   }
 
   // A page dialog: an alert is accepted; confirm/prompt/"leave page?" ask the user (in Balanced
   // and Strict), because "OK" there often deletes, sends or drops unsaved work. The model is told.
-  async handleDialog(p, answer) {
+  // Chrome shows its own dialog too: if the user answers there, that answer is what the page got.
+  async handleDialog(p, answer, tabId) {
     let msg = maskCards(String(p.message || '').replace(/\s+/g, ' ').trim()).slice(0, 200);
     if (p.type === 'beforeunload' && !msg) msg = this.t('dialogLeave');
+    const dlg = { result: null }; // set by dialogClosed
+    const closed = new Promise((r) => { dlg.onClose = r; });
+    this.dialogs.set(tabId, dlg);
     let accept = true;
     if (p.type !== 'alert') {
       if (!this.running || this.stopped || this.pendingConfirm) accept = false;
-      else accept = await this.confirm('dialog', hostOf(p.url || ''), msg).catch(() => false);
+      else accept = await this.confirm('dialog', hostOf(p.url || ''), msg, dlg).catch(() => false);
     }
-    await answer(accept, p.type === 'prompt' && accept ? p.defaultPrompt || '' : undefined);
-    this.dialogNotes.push(`The page showed a ${p.type} dialog${msg ? ` "${msg}"` : ''}: ${accept ? 'OK was pressed' : 'it was dismissed (Cancel)'}${p.type !== 'alert' && !accept && this.running ? ' — the user declined; do not retry' : ''}.`);
+    const sent = dlg.result == null && await answer(accept, p.type === 'prompt' && accept ? p.defaultPrompt || '' : undefined);
+    // our answer came too late: the close event carries what the page got (wait a little for it)
+    if (!sent && dlg.result == null) await Promise.race([closed, sleep(500)]);
+    if (this.dialogs.get(tabId) === dlg) this.dialogs.delete(tabId);
+    const ok = sent ? accept : dlg.result; // null: closed, answer unknown
+    const what = ok == null ? 'it was closed' : ok ? 'OK was pressed' : 'it was dismissed (Cancel)';
+    this.dialogNotes.push(`The page showed a ${p.type} dialog${msg ? ` "${msg}"` : ''}: ${what}${p.type !== 'alert' && ok === false && this.running ? ' — the user declined; do not retry' : ''}.`);
+  }
+
+  dialogClosed(p, tabId) {
+    const dlg = this.dialogs.get(tabId);
+    if (!dlg) return;
+    this.dialogs.delete(tabId);
+    dlg.result = !!p.result;
+    dlg.onClose();
+    // answered in Chrome's own dialog while our card waited: the card goes away
+    if (this.pendingConfirm && this.confirmFor === dlg) {
+      this.emit('confirmGone', { ok: dlg.result });
+      this.resolveConfirm('gone');
+    }
   }
 
   // site lists: 'blocked' = never read or act; 'readonly' = may read, not act

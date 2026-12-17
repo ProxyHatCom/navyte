@@ -69,12 +69,16 @@ export class Browser {
     };
     // alert/confirm/prompt/beforeunload block the page (and every script we run in it) until
     // answered: the agent decides (see Agent.handleDialog)
+    // Chrome also shows its own dialog, so the user may answer it there: onDialogClosed gets the real result
     this.onDialog = null;
+    this.onDialogClosed = null;
     this._eventListener = (src, method, params) => {
-      if (method === 'Page.javascriptDialogOpening' && this.attached.has(src.tabId)) {
-        const answer = (accept, promptText) => chrome.debugger.sendCommand({ tabId: src.tabId }, 'Page.handleJavaScriptDialog', { accept, ...(promptText != null ? { promptText } : {}) }).catch(() => {});
-        if (this.onDialog) this.onDialog(params, answer); else answer(params.type !== 'confirm' && params.type !== 'prompt');
-      }
+      if (!this.attached.has(src.tabId)) return;
+      if (method === 'Page.javascriptDialogOpening') {
+        // resolves true if our answer closed the dialog, false if it was already closed
+        const answer = (accept, promptText) => chrome.debugger.sendCommand({ tabId: src.tabId }, 'Page.handleJavaScriptDialog', { accept, ...(promptText != null ? { promptText } : {}) }).then(() => true, () => false);
+        if (this.onDialog) this.onDialog(params, answer, src.tabId); else answer(params.type !== 'confirm' && params.type !== 'prompt');
+      } else if (method === 'Page.javascriptDialogClosed' && this.onDialogClosed) this.onDialogClosed(params, src.tabId);
     };
     chrome.debugger.onDetach.addListener(this._detachListener);
     chrome.tabs.onCreated.addListener(this._createdListener);

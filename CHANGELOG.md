@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Page dialogs answered in Chrome's own window:** Chrome shows a site's `confirm()` / "Leave page?" dialog itself as well as the agent's card. If you answer it there, the card now closes ("Answered in the page's dialog") and the agent is told what you actually pressed; before, the card stayed open and the agent could be told "OK" for a dialog you had cancelled.
+
 ## 1.0.2 — 2026-12-17
 
 - **Model list you can actually open:** after "Load list" (and from the ▾ button even before it) every model of the provider is shown; typing filters it, arrow keys and Enter pick. The browser's built-in suggestion list showed only models matching the name already in the field, so the other models could not be picked.
