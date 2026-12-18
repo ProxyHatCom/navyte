@@ -1,12 +1,12 @@
 # Privacy policy
 
-_Last updated: 18 December 2026 (1.1.0)_
+_Last updated: 18 December 2026 (1.2.1)_
 
 Navyte is a browser extension that runs entirely in your browser. It has no servers and no accounts, and it collects no analytics or telemetry.
 
 ## What leaves your browser
 
-- **To the model provider you choose** (DeepSeek, OpenAI, Anthropic, Google, OpenRouter, or a server you set up, including local ones): your task messages, the text and element list of the pages the agent works on, screenshots when the agent takes them, the text (and for images, the pictures) of files you attach to a message, and the agent's own history for the current chat. This is what the agent needs to work. The provider's own privacy policy applies to that data.
+- **To the model provider you choose** (DeepSeek, OpenAI, Anthropic, Google, OpenRouter, or a server you set up, including local ones): your task messages, the address, title, text and element list of the pages the agent works on, screenshots when the agent takes them, the text (and for images, the pictures) of files you attach to a message, and the agent's own history for the current chat. This is what the agent needs to work. The provider's own privacy policy applies to that data.
 - **To OpenRouter's public model list** (`https://openrouter.ai/api/v1/models`): a plain request without any of your data, to look up per-token prices of cloud models. It is made only when you use a model whose price is not built in, at most every few days.
 - **To the search engines you tick in settings**, when the agent searches: your search queries, the same way as if you searched yourself.
 - **To a website, only when the agent uploads a file you attached** into that site's upload field (Balanced and Strict ask you first).
