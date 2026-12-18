@@ -234,6 +234,39 @@ CASES.dialogPage = {
     return out === 'Cart is empty' && !env.note.bypassed && /окне страницы/.test(env.note.card);
   },
 };
+// a long answer becomes a document: it opens in a tab, is edited (and the edit is kept), downloads as
+// .docx; the full chat log is exported from settings without the key
+CASES.report = {
+  url: '/products.html', mode: 'fast', effort: 'low',
+  task: 'Сделай отчёт по всем ноутбукам на странице: таблица с названием, ценой и весом, отсортированная по цене, и короткий вывод.',
+  check: async (page, panel, env) => {
+    const short = (await panel.textContent('.answer .md')).trim();
+    env.note.short = short.length;
+    env.note.next = await panel.$$eval('.answer .next-btn', (b) => b.map((x) => x.textContent.trim()));
+    const chip = await panel.$('.answer .doc-chip');
+    if (!chip) return false;
+    const [doc] = await Promise.all([env.ctx.waitForEvent('page', { predicate: (p) => p.url().includes('/doc.html'), timeout: 10000 }), chip.click()]);
+    await doc.waitForSelector('#view table', { timeout: 10000 });
+    env.note.rows = await doc.$$eval('#view table tbody tr', (r) => r.length);
+    await doc.click('#editBtn');
+    await doc.fill('#src', (await doc.inputValue('#src')) + '\n\nE2E-EDIT-MARK');
+    await doc.waitForFunction(() => { const t = document.querySelector('#saved').textContent; return t && !t.includes('…'); }, null, { timeout: 5000 });
+    await doc.reload();
+    await doc.waitForSelector('#view table');
+    env.note.kept = (await doc.textContent('#view')).includes('E2E-EDIT-MARK');
+    await doc.click('#dlBtn');
+    const [dl] = await Promise.all([doc.waitForEvent('download', { timeout: 5000 }), doc.click('[data-f=docx]')]);
+    const bytes = fs.readFileSync(await dl.path());
+    env.note.docx = { name: dl.suggestedFilename(), size: bytes.length, ok: bytes[0] === 0x50 && bytes[1] === 0x4b && bytes.includes(Buffer.from('Zorblax Air 13')) && bytes.includes(Buffer.from('E2E-EDIT-MARK')) };
+    await doc.close();
+    await panel.click('#setBtn');
+    await panel.waitForSelector('#sLogBtn', { state: 'visible' });
+    const [lg] = await Promise.all([panel.waitForEvent('download', { timeout: 5000 }), panel.click('#sLogBtn')]);
+    const log = fs.readFileSync(await lg.path(), 'utf8');
+    env.note.log = { name: lg.suggestedFilename(), len: log.length, conv: log.includes('## Model conversation'), done: log.includes('→ **done**'), steps: log.includes('model call 1'), noKey: !log.includes(apiKey) };
+    return short.length <= 300 && env.note.rows >= 14 && env.note.kept && env.note.docx.ok && Object.values(env.note.log).every(Boolean);
+  },
+};
 // other providers, each with its own key; skipped when the key is missing
 const profileCase = (id, profile) => ({
   url: '/form.html', mode: 'fast', effort: 'off', timeout: id === 'ollama' ? 900000 : 240000,
@@ -253,7 +286,7 @@ if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
   task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
   check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
 });
-const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage'];
+const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report'];
 
 const only = process.argv.slice(2);
 const names = only.length ? only : DEFAULT_CASES;

@@ -1,6 +1,7 @@
 // Screenshots of the side panel for design review and the README.
 //   node test/e2e/shots.mjs <outDir> [--run] [--ru] [--confirm]
 //   --run: one real task (DeepSeek key, ~$0.001); --ru: that task in Russian; --confirm: the safety card on a checkout page
+//   --report: a report task (long answer → document chip + follow-ups), then the document page
 import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -126,6 +127,39 @@ if (process.argv.includes('--confirm') && key) {
     await p.click('.card.confirm button[data-a=deny]');
     await p.waitForSelector('.answer', { timeout: 120000 });
     await shot(p, `${theme}-denied`);
+    await p.close();
+  }
+}
+
+if (process.argv.includes('--report') && key) {
+  await page.goto(origin + '/products.html');
+  const rid = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u }))[0]?.id, origin + '/products.html');
+  for (const theme of ['light', 'dark']) {
+    await sw.evaluate(async (s) => chrome.storage.local.set({ settings: s }), { ...withModel, safety: 'auto', theme, lang: runLang });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.setViewportSize({ width: 400, height: 760 });
+    await p.goto(`chrome-extension://${extId}/src/panel/index.html?tab=${rid}`);
+    await p.fill('#input', runLang === 'ru'
+      ? 'Сделай отчёт по всем ноутбукам на странице: таблица с названием, ценой и весом, отсортированная по цене, и короткий вывод.'
+      : 'Make a report of all laptops on this page: a table with name, price and weight sorted by price, and a short conclusion.');
+    await p.click('#sendBtn');
+    await p.waitForSelector('.answer', { timeout: 120000 });
+    await p.waitForTimeout(1500);
+    await shot(p, `${theme}-report`);
+    const chip = await p.$('.answer .doc-chip');
+    if (chip) {
+      const [doc] = await Promise.all([ctx.waitForEvent('page', { predicate: (x) => x.url().includes('/doc.html') }), chip.click()]);
+      await doc.setViewportSize({ width: 1100, height: 800 });
+      await doc.waitForSelector('#view h1, #view table');
+      await shot(doc, `${theme}-doc`);
+      await doc.click('#editBtn');
+      await shot(doc, `${theme}-doc-edit`);
+      await doc.click('#editBtn');
+      await doc.click('#dlBtn');
+      await shot(doc, `${theme}-doc-download`);
+      await doc.close();
+    }
     await p.close();
   }
 }

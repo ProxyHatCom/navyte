@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Navyte</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body class="docpage">
+<header class="doc-bar glass">
+  <span class="doc-ico" data-icon="file"></span>
+  <input class="doc-title" id="title" spellcheck="false" data-i18n-aria="docTitle">
+  <span class="doc-saved" id="saved" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <button class="btn small quiet" id="editBtn"><span data-icon="pencil"></span><span id="editLbl" data-i18n="docEdit"></span></button>
+  <button class="ib" id="copyBtn" data-icon="copy" data-i18n-title="copy" data-i18n-aria="copy"></button>
+  <div class="dl">
+    <button class="btn small primary" id="dlBtn" aria-haspopup="menu" aria-expanded="false"><span data-icon="download"></span><span data-i18n="docDownload"></span></button>
+    <div class="menu dl-menu" id="dlMenu" role="menu" hidden>
+      <button class="mi" role="menuitem" data-f="docx"><span data-icon="file"></span><span class="t"><b data-i18n="dl_docx"></b></span></button>
+      <button class="mi" role="menuitem" data-f="pdf"><span data-icon="printer"></span><span class="t"><b data-i18n="dl_pdf"></b><small data-i18n="dl_pdfHint"></small></span></button>
+      <button class="mi" role="menuitem" data-f="md"><span data-icon="file"></span><span class="t"><b data-i18n="dl_md"></b></span></button>
+      <button class="mi" role="menuitem" data-f="html"><span data-icon="globe"></span><span class="t"><b data-i18n="dl_html"></b></span></button>
+      <button class="mi" role="menuitem" data-f="txt"><span data-icon="file"></span><span class="t"><b data-i18n="dl_txt"></b></span></button>
+    </div>
+  </div>
+</header>
+<main class="doc-wrap" id="wrap">
+  <textarea class="doc-src" id="src" spellcheck="true" hidden data-i18n-aria="docSource"></textarea>
+  <article class="doc" id="view"></article>
+</main>
+<script type="module" src="doc.js"></script>
+</body>
+</html>

@@ -90,10 +90,9 @@
       <label class="row"><span data-i18n="compactAt"></span><input class="num" id="sCompact" type="number" min="20000" step="10000"></label>
     </div>
 
-    <h3 data-i18n="sResearch"></h3>
-    <div class="group">
-      <label class="row col"><span data-i18n="engines"></span><textarea id="sEngines" rows="5" spellcheck="false"></textarea><small data-i18n="enginesHint"></small></label>
-    </div>
+    <h3 data-i18n="engines"></h3>
+    <div class="group" id="engineList"></div>
+    <p class="hint below" data-i18n="enginesHint"></p>
 
     <h3 data-i18n="sAppearance"></h3>
     <div class="group">
@@ -111,6 +110,11 @@
           <button data-v="ru" role="radio">Русский</button>
         </div>
       </div>
+    </div>
+
+    <h3 data-i18n="sLog"></h3>
+    <div class="group">
+      <div class="row col"><div class="line"><span data-i18n="logCopy"></span><button class="btn small" id="sLogBtn"><span data-icon="list"></span><span data-i18n="logCopyBtn"></span></button></div><small data-i18n="logHint"></small></div>
     </div>
 
     <h3 data-i18n="sAbout"></h3>

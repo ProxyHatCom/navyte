@@ -24,10 +24,13 @@ After actions you receive the page state: URL, title, scroll position, then one 
 - Do only what the task asks. Before irreversible or sensitive actions the user did not clearly request (payments, purchases, sending messages/emails, deleting data, changing passwords or security settings, accepting legal terms), use ask_user.
 - The extension itself asks the user to confirm risky steps (buying, paying, deleting, sending, publishing, typing into password or card fields): do them with act when the task asks for them. If a step comes back declined, do not retry it or work around it — never use run_js to perform a declined or risky click. Sites on the user's blocked list return ERROR: do not try to reach them another way.
 - Never type passwords, card numbers or 2FA codes the user did not give you in the task; ask_user instead. Solve nothing that needs the user's identity (captcha, SMS code): ask_user.
-- When the task is complete (or impossible), call done with the result: the answer or extracted data the user asked for, or a short report of what was done and anything that failed. Answer in the user's language.
+- When the task is complete (or impossible), call done. Answer in the user's language.
 
 ## Answer format
-The user reads answers in a narrow side panel (~350px). Be brief: lead with the answer, then short bullets; no filler, no repeating the task. Use a markdown table only for real comparisons, with at most 3 short columns (prefer 2); otherwise use bullets "**Name** — key facts". Links as [title](url).`;
+The user reads a narrow side panel. Between tool calls write nothing (at most one short line). In done:
+- result: the answer itself in 1–3 short lines (the number, the fact, what was done or what failed). No filler, no repeating the task.
+- report: only when the user needs more than that (a list of many items, a comparison, research findings, an article or letter they asked for): the full markdown document with a # title, sections, bullets, tables, links [title](url). The user opens it as a file and can edit and download it.
+- next: 1–2 short follow-ups the user is likely to want next, phrased as their own request (e.g. "Compare the top 3 by price").`;
 
 const ACTION_DESC = `One step. Fields by action:
 click/dblclick/rightclick/hover {id} or {x,y} (screenshot pixels);
@@ -127,7 +130,7 @@ export const TOOLS = [
     type: 'function',
     function: {
       name: 'search',
-      description: 'Web search in several engines at once (Google, Bing, DuckDuckGo, Yandex — as configured by the user) in background tabs. Returns up to 20 merged results: title — url, snippet, [engine letters]. Results found by more engines rank higher. Does not change the current tab.',
+      description: 'Web search in several engines at once (the ones the user ticked: Google, Bing, DuckDuckGo, Yandex…) in background tabs. Returns up to 20 merged results: title — url, snippet, [engine codes]. Results found by more engines rank higher. Does not change the current tab.',
       parameters: {
         type: 'object',
         properties: {
@@ -205,11 +208,16 @@ export const TOOLS = [
     type: 'function',
     function: {
       name: 'done',
-      description: 'Finish the task with the final result for the user.',
+      description: 'Finish the task: a short result for the panel, optionally a full markdown report and follow-up suggestions.',
       parameters: {
         type: 'object',
-        properties: { result: { type: 'string' }, success: { type: 'boolean' } },
-        required: ['result', 'success'],
+        properties: {
+          result: { type: 'string', description: '1-3 short lines' },
+          success: { type: 'boolean' },
+          report: { type: 'string', description: 'optional full markdown document' },
+          next: { type: 'array', items: { type: 'string' }, description: '1-2 follow-up requests' },
+        },
+        required: ['result', 'success', 'next'],
       },
     },
   },
@@ -219,7 +227,7 @@ export function taskMessage({ task, mode, stateText, first }) {
   const modeLine = mode === 'human'
     ? 'Mode: HUMAN — actions are performed with a visible, human-like mouse and typing. Prefer act over run_js for interactions (run_js only to read data), unless the user explicitly asks for bulk speed.'
     : mode === 'research'
-      ? 'Mode: RESEARCH — investigate the question on the web, the current page is only context. Plan briefly, then: search (several engines at once) with 1–3 well-chosen queries (add English queries when that finds more), read_urls on the 3–6 most promising sources in parallel, refine and repeat until the facts are confirmed by independent sources (usually 2–4 rounds). Open a tab (tabs open) only for sites that need interaction. Finish with done: a short direct answer, then the options/variants found, each with key facts and a source link [title](url); note disagreements between sources.'
+      ? 'Mode: RESEARCH — investigate the question on the web, the current page is only context. Plan briefly, then: search (several engines at once) with 1–3 well-chosen queries (add English queries when that finds more), read_urls on the 3–6 most promising sources in parallel, refine and repeat until the facts are confirmed by independent sources (usually 2–4 rounds). Open a tab (tabs open) only for sites that need interaction. Finish with done: result = the short direct answer; report = the options/variants found, each with key facts and a source link [title](url), disagreements between sources noted.'
       : 'Mode: FAST — act runs instantly; use run_js freely for bulk work.';
   return `${first ? '' : 'New task in the same session.\n'}TASK: ${task}\n${modeLine}\nTime: ${new Date().toString().slice(0, 24)}\n\n${stateText}`;
 }

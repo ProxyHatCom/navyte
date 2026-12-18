@@ -4,6 +4,50 @@
 
 export const DEFAULT_ENGINES = 'Google https://www.google.com/search?q=%s\nBing https://www.bing.com/search?q=%s\nDuckDuckGo https://html.duckduckgo.com/html/?q=%s\nЯндекс https://yandex.ru/search/?text=%s';
 
+// Engines the user can tick in settings. Results are read from the engine's own result page in a
+// background tab (the user's cookies and region), so any engine with headings-with-links works.
+export const ENGINES = [
+  { id: 'google', name: 'Google', code: 'G', url: 'https://www.google.com/search?q=%s' },
+  { id: 'bing', name: 'Bing', code: 'B', url: 'https://www.bing.com/search?q=%s' },
+  { id: 'duckduckgo', name: 'DuckDuckGo', code: 'D', url: 'https://html.duckduckgo.com/html/?q=%s' },
+  { id: 'yandex', name: 'Yandex', code: 'Y', url: 'https://yandex.ru/search/?text=%s' },
+  { id: 'brave', name: 'Brave Search', code: 'Br', url: 'https://search.brave.com/search?q=%s' },
+  { id: 'startpage', name: 'Startpage', code: 'S', url: 'https://www.startpage.com/do/search?q=%s' },
+  { id: 'ecosia', name: 'Ecosia', code: 'E', url: 'https://www.ecosia.org/search?q=%s' },
+  { id: 'qwant', name: 'Qwant', code: 'Q', url: 'https://www.qwant.com/?q=%s' },
+  { id: 'mojeek', name: 'Mojeek', code: 'M', url: 'https://www.mojeek.com/search?q=%s' },
+  { id: 'yahoo', name: 'Yahoo', code: 'Yh', url: 'https://search.yahoo.com/search?p=%s' },
+  { id: 'baidu', name: 'Baidu', code: 'Bd', url: 'https://www.baidu.com/s?wd=%s' },
+  { id: 'scholar', name: 'Google Scholar', code: 'GS', url: 'https://scholar.google.com/scholar?q=%s' },
+];
+export const DEFAULT_ENGINE_IDS = ['google', 'bing', 'duckduckgo', 'yandex'];
+// the user's own engines: {id: 'c…', name, url with %s}
+export const isEngineUrl = (u) => /^https?:\/\/[^\s]+$/i.test(String(u || '')) && String(u).includes('%s');
+const hostOf = (u) => { try { return new URL(u.replace('%s', 'q')).hostname.replace(/^www\./, ''); } catch { return ''; } };
+export function allEngines(custom = []) {
+  const own = (Array.isArray(custom) ? custom : []).filter((c) => c && c.id && c.name && isEngineUrl(c.url))
+    .map((c) => ({ id: c.id, name: String(c.name).slice(0, 40), code: String(c.name).trim().slice(0, 2), url: c.url, custom: true }));
+  return [...ENGINES, ...own];
+}
+export function pickEngines(ids, custom = []) {
+  const on = new Set(Array.isArray(ids) && ids.length ? ids : DEFAULT_ENGINE_IDS);
+  return allEngines(custom).filter((e) => on.has(e.id));
+}
+// the old free-text setting ("Name URL" per line) → ticked catalog engines + the user's own
+export function enginesFromText(text) {
+  const engineIds = [], customEngines = [];
+  for (const e of parseEngines(text)) {
+    const host = hostOf(e.url);
+    if (!host) continue;
+    const m = ENGINES.find((x) => x.url === e.url);
+    if (m) { if (!engineIds.includes(m.id)) engineIds.push(m.id); continue; }
+    const id = 'c' + (customEngines.length + 1);
+    customEngines.push({ id, name: e.name, url: e.url });
+    engineIds.push(id);
+  }
+  return { engineIds: engineIds.length ? engineIds : [...DEFAULT_ENGINE_IDS], customEngines };
+}
+
 // "Name URL-with-%s" per line; lines starting with # are off
 export function parseEngines(text) {
   return String(text || DEFAULT_ENGINES).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
@@ -81,7 +125,7 @@ async function exec(tabId, func, args) {
 }
 
 // ---- injected (must be self-contained) ----------------------------------------------
-function extractResults(max) {
+export function extractResults(max) {
   // the engine's own links (google.de vs google.co.uk, ya.ru…) share its brand label:
   // the label before the public suffix, with two-part suffixes like co.uk / com.tr handled
   const brand = (h) => {
@@ -97,6 +141,9 @@ function extractResults(max) {
     try { u = new URL(href, location.href); } catch { return ''; }
     if (!/^https?:$/.test(u.protocol)) return '';
     if (internal(u.hostname)) {
+      // Yahoo: r.search.yahoo.com/…/RU=<encoded url>/RK=…
+      const ru = u.pathname.match(/\/RU=([^/]+)/);
+      if (ru) { try { const v = decodeURIComponent(ru[1]); if (/^https?:\/\//.test(v)) return v; } catch { /* ignore */ } }
       for (const k of ['uddg', 'url', 'q', 'u']) {
         const v = u.searchParams.get(k);
         if (!v) continue;
@@ -113,7 +160,9 @@ function extractResults(max) {
     if (out.length >= max) break;
     const a = h.closest('a[href]') || h.querySelector('a[href]');
     if (!a) continue;
-    const url = unwrap(a.getAttribute('href'));
+    // Baidu links are opaque redirects; the real address is on the result block
+    const mu = a.closest('[mu]')?.getAttribute('mu');
+    const url = (mu && /^https?:\/\//.test(mu) ? mu : '') || unwrap(a.getAttribute('href'));
     if (!url) continue;
     let host;
     try { host = new URL(url).hostname; } catch { continue; }
@@ -179,13 +228,13 @@ export async function searchAll(query, engines, { windowId, maxPer = 8, isStoppe
     const k = normUrl(r.url);
     const m = merged.get(k) || { ...r, score: 0, by: [] };
     m.score += maxPer - rank;
-    m.by.push(engine.name[0]);
+    m.by.push(engine.code || engine.name[0]);
     if (!m.snippet && r.snippet) m.snippet = r.snippet;
     merged.set(k, m);
   }));
   const list = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, 20);
   const head = per.map((p) => `${p.engine.name} ${p.error ? 'error: ' + p.error.slice(0, 60) : p.blocked ? 'blocked by captcha' : (p.results?.length || 0)}`).join(', ');
-  const lines = list.map((r, i) => `${i + 1}. ${r.title} — ${r.url}${r.snippet ? '\n   ' + r.snippet : ''}  [${r.by.join('')}]`);
+  const lines = list.map((r, i) => `${i + 1}. ${r.title} — ${r.url}${r.snippet ? '\n   ' + r.snippet : ''}  [${r.by.join(',')}]`);
   return `Search "${query}" (${head}):\n${lines.join('\n') || '(no results)'}`;
 }
 

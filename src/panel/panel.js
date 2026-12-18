@@ -2,13 +2,15 @@ import { Agent } from '../agent/loop.js';
 import { fmtUsd, fmtTok, isPeak, priceFor, parseCatalog } from '../agent/cost.js';
 import { complete } from '../agent/llm.js';
 import { PROVIDERS, THINKING_STYLES, preset, newProfile, resolve, migrate, activeProfile, profileLabel, listModels, detectVision, isLocalUrl } from '../agent/providers.js';
-import { DEFAULT_ENGINES, closeOrphanTabs } from '../agent/research.js';
+import { allEngines, isEngineUrl, DEFAULT_ENGINE_IDS, enginesFromText, closeOrphanTabs } from '../agent/research.js';
 import { BRAND } from '../brand.js';
 import { md, esc } from './md.js';
 import { icon, TOOL_ICON } from './icons.js';
 import { providerLogo } from './logos.js';
 import { t, setLang, applyDom, locale } from './i18n.js';
-import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, saveSession, deleteSession, clearSessions, locked } from './sessions.js';
+import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, saveSession, deleteSession, clearSessions, locked, debugLog } from './sessions.js';
+import { shapeAnswer } from './answer.js';
+import * as store from './store.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -17,7 +19,7 @@ const app = $('#app');
 const DEFAULTS = {
   profiles: [], profileId: '',
   mode: 'fast', effort: 'low', maxSteps: 150, compactAt: 120000, humanSpeed: 1,
-  visionDetail: 'low', shotWidth: 1280, followTab: true, engines: DEFAULT_ENGINES,
+  visionDetail: 'low', shotWidth: 1280, followTab: true, engineIds: DEFAULT_ENGINE_IDS, customEngines: [],
   safety: 'ask', maxUsd: 0.5, blockSites: '', onlySites: '', trustedSites: [],
   theme: 'system', lang: 'auto',
 };
@@ -40,6 +42,8 @@ async function loadSettings() {
   const before = JSON.stringify(s || {});
   settings = { ...DEFAULTS, ...migrate({ ...DEFAULTS, ...(s || {}) }) };
   if (!Array.isArray(settings.trustedSites)) settings.trustedSites = [];
+  // 1.0: engines were a free-text list; now they are ticked from a catalog
+  if (typeof settings.engines === 'string') { if (!s?.engineIds) Object.assign(settings, enginesFromText(settings.engines)); delete settings.engines; }
   if (s && JSON.stringify(stored()) !== before) await saveSettings();
 }
 const stored = () => { const { llm, ...rest } = settings; return rest; };
@@ -117,7 +121,7 @@ function add(html, cls, parent = feed) {
   const el = document.createElement('div');
   if (cls) el.className = cls;
   el.innerHTML = html;
-  stick(() => parent.appendChild(el));
+  if (parent) stick(() => parent.appendChild(el)); // null: the caller places it
   return el;
 }
 function toast(text) {
@@ -217,7 +221,7 @@ function onEvent(type, d) {
     }
     case 'content': {
       const s = stepEl(d.step);
-      if (!s.say) { s.say = document.createElement('div'); s.say.className = 'say'; s.box.appendChild(s.say); }
+      if (!s.say) { s.say = document.createElement('div'); s.say.className = 'say'; s.say.onclick = () => s.say.classList.toggle('full'); s.box.appendChild(s.say); }
       stick(() => { s.say.textContent += d.delta; });
       break;
     }
@@ -236,6 +240,7 @@ function onEvent(type, d) {
       ui.usd = (d.total?.usd || 0) - ui.usdStart;
       runMeta(ui);
       renderCost(d.total, d.context, true);
+      logPush({ k: 'step', n: d.step, ms: d.ms, usd: c.usd || 0, in: c.hit + c.miss, cached: c.hit, out: c.out, reasoning: c.reasoning, context: d.context });
       break;
     }
     case 'tool': {
@@ -378,27 +383,63 @@ function finishRun(d) {
   if (!r.tools.size && !r.plan.textContent) r.el.classList.remove('open');
   else setTimeout(() => { r.el.classList.remove('open'); $('.act-head', r.el).setAttribute('aria-expanded', 'false'); }, 900);
   $$('.card.confirm:not(.resolved), .card.ask:not(.resolved)').forEach((c) => c.classList.add('resolved'));
-  renderAnswer(d);
-  logPush({ k: 'result', text: String(d.result ?? ''), success: !!d.success, usd: d.usd || 0, ms: d.ms || 0, at: Date.now() });
-  // both read sess/settings synchronously; stopAndWait() waits for the writes
-  savePromise = Promise.all([saveHistory(d), persistSession(d)]);
+  // short answer in the panel; a long one (or done's report) becomes a document
+  const a = shapeAnswer(d, { untitled: t('docUntitled') });
+  let doc = null, docSave = Promise.resolve(true);
+  if (a.doc) {
+    doc = { id: store.newId('d'), title: a.docTitle, words: words(a.doc) };
+    const now = Date.now();
+    docSave = store.put('docs', { id: doc.id, sid: sess?.id || '', title: doc.title, md: a.doc, created: now, updated: now })
+      .then(() => true, (e) => { add(esc(t('saveFailed', { msg: e.message })), 'note'); return false; });
+  }
+  const shown = { ...d, result: a.text };
+  const el = renderAnswer({ ...shown, doc, next: a.next });
+  const entry = { k: 'result', text: a.text, ...(doc ? { doc } : {}), ...(a.next.length ? { next: a.next } : {}), success: !!d.success, usd: d.usd || 0, ms: d.ms || 0, at: Date.now() };
+  logPush(entry);
+  // the writes read sess/settings when they run; stopAndWait() waits for them
+  savePromise = docSave.then((saved) => {
+    if (!saved) { // the document could not be stored: the full answer goes into the panel and the history instead
+      const full = String(a.doc);
+      el.replaceWith(renderAnswer({ ...d, result: full, next: a.next }, { attach: false }));
+      shown.result = entry.text = full;
+      delete entry.doc;
+    }
+    return Promise.all([saveHistory(shown), persistSession(shown)]);
+  });
   ui = null;
   setRunning(false);
 }
 
-function renderAnswer(d) {
+const words = (s) => (String(s).match(/[\p{L}\p{N}]+/gu) || []).length;
+function openDoc(id) { chrome.tabs.create({ url: chrome.runtime.getURL('src/panel/doc.html') + '?id=' + encodeURIComponent(id) }); }
+// last = the newest answer: only it offers the follow-up buttons
+function renderAnswer(d, { last = true, attach = true } = {}) {
   const ok = !!d.success;
-  const el = add(`<div class="md">${md(d.result)}</div>
+  const chip = d.doc ? `<button class="doc-chip" title="${esc(t('docOpen'))}"><span class="dc-ico">${icon('file')}</span><span class="dc-t"><b>${esc(d.doc.title)}</b><small>${esc(t('docMeta', { n: d.doc.words }))}</small></span><span class="dc-go">${icon('external')}</span></button>` : '';
+  const next = last && d.next?.length ? `<div class="next">${d.next.map((s) => `<button class="next-btn"><span>${esc(s)}</span>${icon('arrowUp')}</button>`).join('')}</div>` : '';
+  const el = add(`<div class="md">${md(d.result)}</div>${chip}
     <div class="answer-foot"><span class="st ${ok ? 'ok' : 'bad'}">${icon(ok ? 'check' : 'x')}${esc(t(ok ? 'done' : 'failed'))}</span>
     <span class="tab">${secs(d.ms || 0)}</span><span class="sep usd">${fmtUsd(d.usd || 0, !!d.total?.unknown)}</span><span class="spacer"></span>
-    <button class="ib copy" title="${esc(t('copy'))}" aria-label="${esc(t('copy'))}">${icon('copy')}</button></div>`, 'answer' + (ok ? '' : ' fail'));
-  $('.copy', el).onclick = (e) => { navigator.clipboard.writeText(String(d.result ?? '')); e.currentTarget.innerHTML = icon('check'); toast(t('copied')); };
+    <button class="ib copy" title="${esc(t('copy'))}" aria-label="${esc(t('copy'))}">${icon('copy')}</button></div>${next}`, 'answer' + (ok ? '' : ' fail'), attach ? feed : null);
+  $('.copy', el).onclick = async (e) => {
+    const btn = e.currentTarget;
+    // with a document: the whole document
+    const full = d.doc ? (await store.get('docs', d.doc.id).catch(() => null))?.md : null;
+    await navigator.clipboard.writeText(full || String(d.result ?? ''));
+    btn.innerHTML = icon('check');
+    toast(t('copied'));
+  };
+  if (d.doc) $('.doc-chip', el).onclick = () => openDoc(d.doc.id);
+  $$('.next-btn', el).forEach((b, i) => { b.onclick = () => { if (agent?.running) return; input.value = d.next[i]; autosize(); submit(); }; });
+  return el;
 }
 
 // a saved chat: read-only rendering of its log (the agent keeps the real context in sess.messages)
 function renderLog(log) {
   let r = null;
+  const lastResult = (log || []).findLast((e) => e.k === 'result');
   for (const e of log || []) {
+    if (e.k === 'step') continue; // model-call costs: only for the debug log
     if (e.k === 'tool') {
       if (!r) { r = newRun({ live: false, open: false }); r.list.innerHTML = ''; r.count = 0; }
       const row = document.createElement('div');
@@ -416,7 +457,7 @@ function renderLog(log) {
     else if (e.k === 'ask') add(`<div class="c-title">${icon('ask_user')}<span>${esc(t('agentAsks'))}</span></div><div class="c-text md">${md(e.text)}</div>`, 'card ask resolved');
     else if (e.k === 'confirm') { const c = add(`<div class="c-title">${icon('shield')}<span>${esc(t('confirmTitle'))}</span></div><div class="c-text">${esc(e.text)}</div>`, 'card confirm'); resolveCard(c, e.ans && e.ans !== 'deny'); }
     else if (e.k === 'note') add(esc(e.text), 'note');
-    else if (e.k === 'result') { if (r) r.el.classList.toggle('fail', !e.success); r = null; renderAnswer({ result: e.text, success: e.success, usd: e.usd, ms: e.ms }); }
+    else if (e.k === 'result') { if (r) r.el.classList.toggle('fail', !e.success); r = null; renderAnswer({ result: e.text, success: e.success, usd: e.usd, ms: e.ms, doc: e.doc, next: e.next }, { last: e === lastResult }); }
   }
 }
 
@@ -585,6 +626,7 @@ async function submit() {
   if (!tabId) return;
   input.value = ''; autosize();
   closeFloats();
+  $$('.answer .next').forEach((n) => n.remove());
   add(esc(text), 'msg-user');
   if (!sess) sess = newSession(text);
   logPush({ k: 'user', text, at: Date.now() });
@@ -698,7 +740,7 @@ function fillSettings() {
   $('#sSpeedVal').textContent = '×' + settings.humanSpeed;
   $('#sDetail').value = settings.visionDetail;
   $('#sCompact').value = settings.compactAt;
-  $('#sEngines').value = settings.engines || DEFAULT_ENGINES;
+  renderEngines();
   seg($('#themeSeg'), settings.theme, (v) => { settings.theme = v; applyTheme(); saveSettings(); });
   seg($('#langSeg'), settings.lang, (v) => { settings.lang = v; applyLang(); fillSettings(); saveSettings(); });
   $('#verText').textContent = chrome.runtime.getManifest().version;
@@ -712,7 +754,59 @@ onSet('#sTrusted', (v) => { settings.trustedSites = v.split(/\s+/).map((x) => x.
 onSet('#sSteps', (v) => { settings.maxSteps = Math.max(5, Number(v) || DEFAULTS.maxSteps); });
 onSet('#sDetail', (v) => { settings.visionDetail = v; });
 onSet('#sCompact', (v) => { settings.compactAt = Math.max(20000, Number(v) || DEFAULTS.compactAt); });
-onSet('#sEngines', (v) => { settings.engines = v.trim() || DEFAULT_ENGINES; });
+function renderEngines() {
+  const on = new Set(settings.engineIds?.length ? settings.engineIds : DEFAULT_ENGINE_IDS);
+  const host = (u) => { try { return new URL(u.replace('%s', 'q')).hostname.replace(/^www\./, ''); } catch { return u; } };
+  $('#engineList').innerHTML = allEngines(settings.customEngines).map((e) => `<label class="row ebox-row"><span class="e-name">${esc(e.name)}<small>${esc(host(e.url))}</small></span>${e.custom ? `<button class="ib sm e-del" data-del="${esc(e.id)}" title="${esc(t('delete'))}" aria-label="${esc(t('delete'))}">${icon('x')}</button>` : ''}<input type="checkbox" class="ebox" data-id="${esc(e.id)}"${on.has(e.id) ? ' checked' : ''}></label>`).join('')
+    + `<form class="row e-add" id="engineAdd"><input id="eName" maxlength="40" placeholder="${esc(t('engineName'))}" aria-label="${esc(t('engineName'))}"><input id="eUrl" placeholder="https://…?q=%s" aria-label="${esc(t('engineUrl'))}" spellcheck="false"><button class="btn small" type="submit">${esc(t('engineAdd'))}</button></form>`;
+}
+$('#engineList').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('ebox')) return;
+  const ids = $$('#engineList input.ebox:checked').map((x) => x.dataset.id);
+  if (!ids.length) { e.target.checked = true; toast(t('engineNeedOne')); return; }
+  settings.engineIds = ids;
+  saveSettings();
+  toast(t('saved'));
+});
+$('#engineList').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-del]');
+  if (!del) return;
+  e.preventDefault();
+  const id = del.dataset.del;
+  settings.customEngines = (settings.customEngines || []).filter((c) => c.id !== id);
+  settings.engineIds = (settings.engineIds || []).filter((x) => x !== id);
+  if (!settings.engineIds.length) settings.engineIds = [...DEFAULT_ENGINE_IDS];
+  saveSettings();
+  renderEngines();
+});
+$('#engineList').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('#eName').value.trim(), url = $('#eUrl').value.trim();
+  if (!name || !isEngineUrl(url)) { toast(t('engineBad')); return; }
+  const list = settings.customEngines || [];
+  const id = 'c' + (Math.max(0, ...list.map((c) => Number(String(c.id).slice(1)) || 0)) + 1);
+  settings.customEngines = [...list, { id, name, url }];
+  settings.engineIds = [...(settings.engineIds?.length ? settings.engineIds : DEFAULT_ENGINE_IDS), id];
+  saveSettings();
+  renderEngines();
+  toast(t('saved'));
+});
+// the full log of a chat (what was shown, the documents, the raw model conversation) → a file + clipboard
+async function copyLog(rec) {
+  if (!rec) { toast(t('logNone')); return; }
+  const docs = await store.bySession('docs', rec.id).catch(() => []);
+  const text = debugLog({ rec, docs, settings: stored(), version: chrome.runtime.getManifest().version, ua: navigator.userAgent });
+  download(fileName(rec, 'log.md'), text, 'text/markdown');
+  await navigator.clipboard.writeText(text).catch(() => {});
+  toast(t('logSaved'));
+}
+$('#sLogBtn').onclick = async () => {
+  // the open chat as it is now (also mid-run), else the latest saved one
+  let rec = null;
+  if (sess) rec = { ...sess, messages: stripImages(agent?.messages?.length ? agent.messages : sess.messages || []), total: agent?.total || sess.total, usd: agent?.total?.usd ?? sess.usd };
+  else { const list = await listSessions(); if (list[0]) rec = await loadSession(list[0].id); }
+  copyLog(rec);
+};
 $('#sSpeed').oninput = (e) => ($('#sSpeedVal').textContent = '×' + e.target.value);
 onSet('#sSpeed', (v) => { settings.humanSpeed = Number(v) || 1; });
 $('#sReset').onclick = async (e) => {
@@ -1045,7 +1139,7 @@ async function renderHistory() {
     ...sessions.map((m) => ({ at: m.updated, html: `<li class="sess${m.success === false ? ' fail' : ''}${sess?.id === m.id ? ' cur' : ''}" data-id="${esc(m.id)}" title="${esc(m.last || '')}">
       <div class="t">${esc(m.title)}</div>
       <div class="m"><span>${when(m.updated)}</span><span>${icon(MODE_ICON[m.mode] || 'bolt')} ${m.runs > 1 ? esc(t('hRuns', { n: m.runs })) : secs(m.ms || 0)}</span>${m.model ? `<span>${esc(String(m.model).split('/').pop())}</span>` : ''}${sess?.id === m.id ? `<span class="curtag">${esc(t('hCurrent'))}</span>` : ''}<span class="usd">${fmtUsd(m.usd || 0)}</span></div>
-      <div class="ops"><button data-op="md">${esc(t('dlMd'))}</button><button data-op="txt">${esc(t('dlTxt'))}</button><button data-op="copy">${esc(t('copyAll'))}</button><button data-op="del" class="del">${esc(t('delete'))}</button></div>
+      <div class="ops"><button data-op="md">${esc(t('dlMd'))}</button><button data-op="txt">${esc(t('dlTxt'))}</button><button data-op="copy">${esc(t('copyAll'))}</button><button data-op="log">${esc(t('logOp'))}</button><button data-op="del" class="del">${esc(t('delete'))}</button></div>
     </li>` })),
     ...legacy.map((h) => ({ at: h.at, html: `<li class="old${h.success ? '' : ' fail'}" title="${esc(h.result)}">
       <div class="t">${esc(h.task)}</div>
@@ -1071,9 +1165,11 @@ $('#histList').addEventListener('click', async (e) => {
   }
   const rec = await loadSession(id);
   if (!rec) return;
-  if (op === 'md') download(fileName(rec, 'md'), toMarkdown(rec), 'text/markdown');
-  else if (op === 'txt') download(fileName(rec, 'txt'), toText(rec), 'text/plain');
-  else if (op === 'copy') { await navigator.clipboard.writeText(toText(rec)); toast(t('copied')); }
+  const docs = op === 'md' || op === 'txt' || op === 'copy' ? await store.bySession('docs', rec.id).catch(() => []) : [];
+  if (op === 'md') download(fileName(rec, 'md'), toMarkdown(rec, docs), 'text/markdown');
+  else if (op === 'txt') download(fileName(rec, 'txt'), toText(rec, docs), 'text/plain');
+  else if (op === 'copy') { await navigator.clipboard.writeText(toText(rec, docs)); toast(t('copied')); }
+  else if (op === 'log') copyLog(rec);
 });
 $('#histClear').onclick = async (e) => {
   const b = e.currentTarget;

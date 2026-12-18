@@ -5,7 +5,7 @@ import { siteRule, hostOf, actionRisk, maskCards, redactSecrets } from './guard.
 import { renderDiff, renderFull } from './diff.js';
 import { SYSTEM_PROMPT, TOOLS, taskMessage, COMPACT_PROMPT } from './prompt.js';
 import { Browser, StopError } from './browser.js';
-import { searchAll, readUrls, parseEngines } from './research.js';
+import { searchAll, readUrls, pickEngines } from './research.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -238,6 +238,7 @@ export class Agent {
     const runCostStart = this.total ? this.total.usd : 0;
     let result = null;
     let success = false;
+    let report = null, next = null; // done's optional document and follow-up suggestions
     try {
       await this.browser.setTab(tabId);
       this.emit('status', { text: this.t('reading') });
@@ -299,6 +300,8 @@ export class Agent {
           if (name === 'done') {
             result = args.result || '';
             success = args.success !== false;
+            report = typeof args.report === 'string' ? args.report : null;
+            next = Array.isArray(args.next) ? args.next : null;
             finished = true;
             reply(tc, 'ok');
             continue;
@@ -327,6 +330,7 @@ export class Agent {
             finished = false;
             result = null;
             success = false;
+            report = next = null;
             const d = results.find((r) => r.tc.function.name === 'done');
             if (d) d.m.content = 'NOT finished: the user sent a new message (below). Handle it, then call done again.';
           }
@@ -361,6 +365,7 @@ export class Agent {
     }
     const summary = {
       task, result, success,
+      report, next,
       ms: Date.now() - runStart,
       usd: (this.total?.usd || 0) - runCostStart,
       total: this.total,
@@ -470,7 +475,7 @@ export class Agent {
       case 'tabs': return this.toolTabs(args);
       case 'search': {
         const cur = await this.browser.tab();
-        let engines = parseEngines(this.settings.engines);
+        let engines = pickEngines(this.settings.engineIds, this.settings.customEngines);
         if (Array.isArray(args.engines) && args.engines.length) {
           const want = args.engines.map((e) => String(e).toLowerCase());
           const sub = engines.filter((e) => want.some((w) => e.name.toLowerCase().includes(w)));
