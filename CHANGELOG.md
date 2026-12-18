@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — 2026-12-18
+
+- **Five more languages:** Chinese (Simplified), Spanish, Portuguese (Brazil), French and Japanese, next to English and Russian — the whole interface, the document page and the Chrome Web Store name and description. Navyte follows the browser's language; Settings → Appearance → Language to pick another.
+- **Safety in those languages too:** buttons that pay, buy, delete, send or publish are recognised in Spanish, Portuguese, French, Chinese and Japanese (before: English and Russian), so Balanced and Strict ask before them on sites in those languages.
+- Built-in skills show their description in your language.
+
 ## 1.1.0 — 2026-12-18
 
 - **Short answers, reports as documents.** The side panel keeps the answer to one to three lines and folds the agent's in-between text to two. A long answer or a report opens as a document in a tab: rendered Markdown with tables and links, editing with a live preview, download as Word (.docx), PDF, Markdown, HTML or text.

@@ -1,5 +1,11 @@
-// UI strings. English is the default; Russian when the browser is Russian or the user picks it.
+// UI strings. English is the default; the browser's language when we have it, or the one the user picks.
 // t(key, {param}) — {param} placeholders. Arrays are returned as is.
+// en and ru live here; the other languages in ./locales/<code>.js (same keys — a unit test checks).
+import zh from './locales/zh.js';
+import es from './locales/es.js';
+import pt from './locales/pt.js';
+import fr from './locales/fr.js';
+import ja from './locales/ja.js';
 
 const en = {
   // agent loop
@@ -65,6 +71,7 @@ const en = {
   skillSave: 'Save skill', skillDont: 'Don\'t save', skillSaved: 'Skill “{name}” saved', skillSitesList: 'Sites: {sites}',
   sSkills: 'Skills', skillsHint: 'Saved instructions the agent loads when they fit the task or the site. Type / in the message to use one. Ask the agent to “remember the rules of this forum” to make one.',
   skillNew: 'New skill', skillBuiltinTag: 'built-in', skillBuiltin: 'A built-in skill: it can be switched off, not changed.', skillOn: 'On',
+  skd_human_type: 'Writes text that reads as typed by a person: plain punctuation, no AI phrasing.', skd_skill_creator: 'Saves a page, a file or your rules as a new skill.',
   skillName: 'Name', skillNameHint: 'Short, with hyphens: used as /name.', skillDesc: 'When to use', skillDescHint: 'One line; the agent decides by it.',
   skillSites: 'Sites', skillSitesHint: 'One per line. On these sites the skill is loaded by itself. Empty: any task.', skillBody: 'Instructions', skillExists: 'A skill named “{name}” already exists',
   attach: 'Attach files', attReading: 'Reading…', attNoText: 'no text', attRemove: 'Remove', attMax: 'Up to {n} files at once', attWait: 'The files are still being read', attTask: 'Look at the attached files and tell me briefly what is in them.',
@@ -187,6 +194,7 @@ const ru = {
   skillSave: 'Сохранить скилл', skillDont: 'Не сохранять', skillSaved: 'Скилл «{name}» сохранён', skillSitesList: 'Сайты: {sites}',
   sSkills: 'Скиллы', skillsHint: 'Сохранённые инструкции: агент подключает их, когда они подходят к задаче или сайту. Напишите / в сообщении, чтобы выбрать скилл. Чтобы создать новый, попросите агента «запомни правила этого форума».',
   skillNew: 'Новый скилл', skillBuiltinTag: 'встроенный', skillBuiltin: 'Встроенный скилл: его можно выключить, но не изменить.', skillOn: 'Включён',
+  skd_human_type: 'Пишет так, будто текст набрал человек: простая пунктуация, без оборотов ИИ.', skd_skill_creator: 'Сохраняет правила со страницы, из файла или ваших слов как новый скилл.',
   skillName: 'Название', skillNameHint: 'Коротко, через дефис: вызывается как /название.', skillDesc: 'Когда использовать', skillDescHint: 'Одна строка: по ней агент решает, нужен ли скилл.',
   skillSites: 'Сайты', skillSitesHint: 'По одному в строке. На этих сайтах скилл подключается сам. Пусто: для любых задач.', skillBody: 'Инструкции', skillExists: 'Скилл «{name}» уже есть',
   attach: 'Прикрепить файлы', attReading: 'Читаю…', attNoText: 'без текста', attRemove: 'Убрать', attMax: 'Не больше {n} файлов за раз', attWait: 'Файлы ещё читаются', attTask: 'Посмотри прикреплённые файлы и коротко скажи, что в них.',
@@ -246,17 +254,20 @@ const ru = {
   ex_done: 'готово', ex_failed: 'не выполнено', ex_tasks: 'задач: {n}',
 };
 
-const DICT = { en, ru };
+const DICT = { en, ru, zh, es, pt, fr, ja };
+// the language picker shows each language in itself
+export const LANGS = { en: 'English', ru: 'Русский', zh: '简体中文', es: 'Español', pt: 'Português', fr: 'Français', ja: '日本語' };
+const LOCALES = { en: 'en-US', ru: 'ru-RU', zh: 'zh-CN', es: 'es-ES', pt: 'pt-BR', fr: 'fr-FR', ja: 'ja-JP' };
 let lang = 'en';
 
 export function setLang(pref = 'auto') {
-  const nav = (globalThis.navigator?.language || 'en').toLowerCase();
-  lang = pref === 'ru' || pref === 'en' ? pref : nav.startsWith('ru') ? 'ru' : 'en';
-  if (globalThis.document) document.documentElement.lang = lang;
+  const nav = (globalThis.navigator?.language || 'en').toLowerCase().split('-')[0];
+  lang = DICT[pref] ? pref : DICT[nav] ? nav : 'en';
+  if (globalThis.document) document.documentElement.lang = LOCALES[lang];
   return lang;
 }
 export const getLang = () => lang;
-export const locale = () => (lang === 'ru' ? 'ru-RU' : 'en-US');
+export const locale = () => LOCALES[lang];
 
 export function t(key, params) {
   const v = DICT[lang][key] ?? en[key] ?? key;
@@ -272,4 +283,4 @@ export function applyDom(root = document) {
   root.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
 }
 
-export const KEYS = { en: Object.keys(en), ru: Object.keys(ru) }; // for the completeness test
+export const KEYS = Object.fromEntries(Object.entries(DICT).map(([k, d]) => [k, Object.keys(d)])); // for the completeness test

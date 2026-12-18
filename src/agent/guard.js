@@ -96,11 +96,18 @@ const RISKY = [
   /\b(send|post|publish|tweet|reply all|share now|submit (payment|application|order))\b/i,
   /\b(book now|reserve|confirm booking|sign( the)? contract|accept offer)\b/i,
   /(оплат|купить|покупк|оформить|заказать|подтвердить заказ|подписат|перевест|перевод средств|пополнит|вывест|списат|удалит|удалени|стереть|отписат|опубликов|отправит|отправка|запостит|забронир|подписать договор)/i,
+  // es / pt / fr: word starts (not inside "designer"; "apagar" is still a delete)
+  /(?<!\p{L})(pag(ar|ue|o|a)\b|compr(ar|e|a)\b|tramitar (el )?pedido|realizar (el )?pedido|hacer (el )?pedido|confirmar (el )?(pedido|pago)|suscr[ií]b|donar|transferir|retirar|recargar|eliminar|borrar|darse de baja|cancelar (la )?suscripci|enviar|publicar|reservar|firmar)/iu,
+  /(?<!\p{L})(pagamento|(fazer|finalizar|fechar|concluir|confirmar) (o )?pedido|assinar|doar|sacar|recarregar|excluir|deletar|apagar|remover|cancelar (a )?assinatura|postar)/iu,
+  /(?<!\p{L})(pa(yer|iement)|ach[eèa]t|command(er|e)\b|passer (la |ma )?commande|valider (la |ma )?commande|s.abonner|abonnez|faire un don|virement|transf[ée]rer|retirer|recharger|supprim|effacer|d[ée]sabonner|d[ée]sinscri|envoy|publier|poster|r[ée]server|signer)/iu,
 ];
+// zh / ja (no word gaps); a label that names a list, a history, a method or a setting only navigates
+const RISKY_CJK = /(支付|付款|购买|購買|下单|下單|提交订单|结算|結帳|订阅|訂閱|充值|转账|轉帳|提现|删除|刪除|注销|发送|發送|发布|發佈|预订|預訂|签署|購入|支払|お支払い|注文|決済|確定|レジに進む|購読|振込|チャージ|削除|退会|送信|投稿|公開|予約|署名)/u;
+const NAV_CJK = /(履歴|一覧|方法|方式|时间|時間|日時|历史|歷史|記録|记录|列表|设置|設置|設定)$/u;
 
 export function riskyLabel(text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  return t && RISKY.some((r) => r.test(t)) ? t : '';
+  return t && (RISKY.some((r) => r.test(t)) || (RISKY_CJK.test(t) && !NAV_CJK.test(t))) ? t : '';
 }
 
 // el: page.describe() → { text, name, tag, type, submit, password, card, inForm, formSubmit }

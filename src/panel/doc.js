@@ -3,7 +3,7 @@
 import { parse, toHtml, toText, esc } from './markdown.js';
 import { toDocx } from './docx.js';
 import { get, update } from './store.js';
-import { t, setLang, applyDom, getLang } from './i18n.js';
+import { t, setLang, applyDom, locale } from './i18n.js';
 import { icon } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
@@ -84,10 +84,10 @@ async function exportAs(f) {
   const tree = parse(doc.md);
   if (f === 'md') return download('md', doc.md, 'text/markdown;charset=utf-8');
   if (f === 'txt') return download('txt', toText(tree), 'text/plain;charset=utf-8');
-  if (f === 'docx') return download('docx', toDocx(tree, { title: doc.title, lang: getLang() === 'ru' ? 'ru-RU' : 'en-US' }), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  if (f === 'docx') return download('docx', toDocx(tree, { title: doc.title, lang: locale() }), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   if (f === 'html') {
     const css = await fetch('doc.css').then((r) => r.text()).catch(() => '');
-    const html = `<!DOCTYPE html>\n<html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title><style>${css}\nbody{margin:0}.doc-wrap{max-width:820px;margin:0 auto;padding:36px 28px 64px}</style></head><body class="docpage"><main class="doc-wrap"><article class="doc">${toHtml(tree)}</article></main></body></html>\n`;
+    const html = `<!DOCTYPE html>\n<html lang="${locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(doc.title)}</title><style>${css}\nbody{margin:0}.doc-wrap{max-width:820px;margin:0 auto;padding:36px 28px 64px}</style></head><body class="docpage"><main class="doc-wrap"><article class="doc">${toHtml(tree)}</article></main></body></html>\n`;
     return download('html', html, 'text/html;charset=utf-8');
   }
   if (f === 'pdf') {
@@ -116,7 +116,7 @@ document.addEventListener('keydown', (e) => {
   ({ settings = {} } = await chrome.storage.local.get('settings'));
   applyTheme();
   setLang(settings.lang);
-  document.documentElement.lang = getLang();
+  document.documentElement.lang = locale();
   applyDom();
   document.querySelectorAll('[data-icon]').forEach((el) => { if (!el.firstElementChild) el.innerHTML = icon(el.dataset.icon); });
   doc = id ? await get('docs', id).catch(() => null) : null;

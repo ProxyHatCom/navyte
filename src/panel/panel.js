@@ -7,7 +7,7 @@ import { BRAND } from '../brand.js';
 import { md, esc } from './md.js';
 import { icon, TOOL_ICON } from './icons.js';
 import { providerLogo } from './logos.js';
-import { t, setLang, applyDom, locale } from './i18n.js';
+import { t, setLang, applyDom, locale, LANGS } from './i18n.js';
 import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, saveSession, deleteSession, clearSessions, locked, debugLog } from './sessions.js';
 import { shapeAnswer } from './answer.js';
 import { readAttachment } from './files.js';
@@ -607,8 +607,10 @@ function upsertSkill(sk) {
   if (!$('#settings').hidden) renderSkills();
   toast(t('skillSaved', { name: sk.name }));
 }
+// built-in skills: their description in the UI language (the model reads the English one)
+const skillDesc = (k) => (k.builtin ? t('skd_' + k.name.replace(/-/g, '_')) : k.description);
 function renderSkills() {
-  const rows = skills().map((k) => `<button class="prow${k.enabled ? '' : ' off'}" data-id="${esc(k.id)}"><span class="mark">${icon('wand')}</span><span class="t"><b>${esc(k.name)}${k.builtin ? ` <em>${esc(t('skillBuiltinTag'))}</em>` : ''}</b><small>${esc(k.sites?.length ? k.sites.join(', ') + ' · ' : '')}${esc(k.description)}</small></span>${k.enabled ? '' : `<span class="badge muted">${esc(t('vision_off'))}</span>`}<span class="go">${icon('chevronRight')}</span></button>`).join('');
+  const rows = skills().map((k) => `<button class="prow${k.enabled ? '' : ' off'}" data-id="${esc(k.id)}"><span class="mark">${icon('wand')}</span><span class="t"><b>${esc(k.name)}${k.builtin ? ` <em>${esc(t('skillBuiltinTag'))}</em>` : ''}</b><small>${esc(k.sites?.length ? k.sites.join(', ') + ' · ' : '')}${esc(skillDesc(k))}</small></span>${k.enabled ? '' : `<span class="badge muted">${esc(t('vision_off'))}</span>`}<span class="go">${icon('chevronRight')}</span></button>`).join('');
   $('#skillList').innerHTML = rows + `<button class="prow add" data-id="+"><span class="mark">${icon('plus')}</span><span class="t"><b>${esc(t('skillNew'))}</b></span></button>`;
 }
 $('#skillList').onclick = (e) => {
@@ -622,7 +624,7 @@ function openSkill(k) {
   $('#kTitle').textContent = k ? k.name : t('skillNew');
   $('#kBuiltin').hidden = !builtin;
   $('#kName').value = k?.name || '';
-  $('#kDesc').value = k?.description || '';
+  $('#kDesc').value = k ? skillDesc(k) : '';
   $('#kSites').value = (k?.sites || []).join('\n');
   $('#kBody').value = k?.body || '';
   for (const id of ['#kName', '#kDesc', '#kSites', '#kBody']) $(id).readOnly = builtin;
@@ -667,7 +669,7 @@ function updateSlash() {
   const m = input.value.match(/^\/([\p{L}\p{N}-]*)$/u);
   const list = m ? skills().filter((k) => k.enabled && k.name.startsWith(m[1].toLowerCase())) : [];
   if (!list.length) { if (isOpen(slashMenu)) closeFloat(slashMenu); return; }
-  slashMenu.innerHTML = list.map((k) => menuItem({ v: k.name, ico: 'wand', title: '/' + k.name, sub: k.description })).join('');
+  slashMenu.innerHTML = list.map((k) => menuItem({ v: k.name, ico: 'wand', title: '/' + k.name, sub: skillDesc(k) })).join('');
   slashMenu.onclick = (e) => { const b = e.target.closest('.mi'); if (b) pickSlash(b.dataset.v); };
   openFloat(slashMenu, $('#composer'), false);
 }
@@ -689,7 +691,8 @@ input.addEventListener('keydown', (e) => {
 // IndexedDB with the chat, so the agent can read more of them later or upload them to a site.
 const MAX_ATTS = 10;
 const attBox = $('#atts');
-const sizeLabel = (n) => (locale().startsWith('ru') ? fileSize(n).replace(/ B$/, ' Б').replace(/ KB$/, ' КБ').replace(/ MB$/, ' МБ') : fileSize(n));
+const SIZE_UNITS = { ru: ['Б', 'КБ', 'МБ'], fr: ['o', 'Ko', 'Mo'] };
+const sizeLabel = (n) => { const u = SIZE_UNITS[locale().slice(0, 2)]; return u ? fileSize(n).replace(/ B$/, ' ' + u[0]).replace(/ KB$/, ' ' + u[1]).replace(/ MB$/, ' ' + u[2]) : fileSize(n); };
 function renderAtts() {
   attBox.hidden = !atts.length;
   attBox.innerHTML = atts.map((a) => {
@@ -927,7 +930,10 @@ function fillSettings() {
   $('#sCompact').value = settings.compactAt;
   renderEngines();
   seg($('#themeSeg'), settings.theme, (v) => { settings.theme = v; applyTheme(); saveSettings(); });
-  seg($('#langSeg'), settings.lang, (v) => { settings.lang = v; applyLang(); fillSettings(); saveSettings(); });
+  const ls = $('#langSel');
+  ls.innerHTML = [['auto', t('lang_auto')], ...Object.entries(LANGS)].map(([v, name]) => `<option value="${v}">${esc(name)}</option>`).join('');
+  ls.value = LANGS[settings.lang] ? settings.lang : 'auto';
+  ls.onchange = () => { settings.lang = ls.value; applyLang(); fillSettings(); saveSettings(); };
   $('#verText').textContent = chrome.runtime.getManifest().version;
   $('#repoLink').href = BRAND.repo;
 }

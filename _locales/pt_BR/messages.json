@@ -1,0 +1,5 @@
+{
+  "name": { "message": "Navyte — Agente de IA para o navegador" },
+  "desc": { "message": "Agente de IA no painel do Chrome: faz tarefas em qualquer site com qualquer modelo (DeepSeek, OpenAI, Claude, Gemini). Sua chave." },
+  "open": { "message": "Abrir Navyte" }
+}

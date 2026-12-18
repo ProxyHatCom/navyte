@@ -1,0 +1,5 @@
+{
+  "name": { "message": "Navyte — AI ブラウザエージェント" },
+  "desc": { "message": "Chrome のサイドパネルで動く AI エージェント。好きなモデル（DeepSeek、OpenAI、Claude、Gemini、Ollama）で、どのサイトの作業も代わりにこなします。キーはご自身のもの。" },
+  "open": { "message": "Navyte を開く" }
+}

@@ -1,0 +1,5 @@
+{
+  "name": { "message": "Navyte — AI 浏览器助手" },
+  "desc": { "message": "在 Chrome 侧边栏中运行的 AI 助手：用任何模型在任意网站上替你完成任务 — DeepSeek、OpenAI、Claude、Gemini、Ollama。使用你自己的密钥。" },
+  "open": { "message": "打开 Navyte" }
+}

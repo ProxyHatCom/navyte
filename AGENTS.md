@@ -5,13 +5,13 @@ Side-panel AI agent that drives the user's real Chrome tabs with any model (Deep
 ## Layout
 - `manifest.json` — MV3; `debugger`, `scripting`, `sidePanel`, `storage`, `tabs`, `declarativeNetRequestWithHostAccess` (strips the extension Origin for local model servers — Ollama 403s it otherwise).
 - `src/background.js` — only opens the side panel on toolbar click.
-- `src/panel/` — UI: `index.html`, `panel.css` (tokens for light/dark at the top), `panel.js`, `i18n.js` (EN + RU; every string in both — a unit test checks), `icons.js` (one SVG stroke set; no emoji icons), `sessions.js` (saved chats, export), `md.js`. **The agent loop runs in the panel page**; closing the panel stops the run.
+- `src/panel/` — UI: `index.html`, `panel.css` (tokens for light/dark at the top), `panel.js`, `i18n.js` (EN + RU inline, `locales/{zh,es,pt,fr,ja}.js`; every key in all seven, same `{params}` — a unit test checks; `_locales/` has the store name/description in the same seven), `icons.js` (one SVG stroke set; no emoji icons), `sessions.js` (saved chats, export), `md.js`. **The agent loop runs in the panel page**; closing the panel stops the run.
 - `src/agent/loop.js` — agent loop, tool execution, confirmations, budget, image pruning, history compaction.
 - `src/agent/llm.js` — one entry for all providers: history → provider format (images move out of tool replies unless the provider takes them there; `reasoning_content` echoed only for DeepSeek), reasoning parameter per style, drop-and-retry of refused optional params, vision auto-off on image errors.
 - `src/agent/openai.js` — streaming Chat Completions client (retries, `reasoning`/`reasoning_content`, `<think>` tags, odd tool-call streams). `src/agent/anthropic.js` — native Messages API adapter (tool_result grouping, prompt-cache breakpoints, signed thinking blocks).
 - `src/agent/providers.js` — presets and model profiles (`settings.profiles`, `settings.profileId`); `migrate()` turns v0.2 settings (one DeepSeek key) into a profile.
 - `src/agent/cost.js` — $ from `usage`: DeepSeek table with off-peak, OpenRouter `usage.cost`, OpenRouter public catalog for other clouds, $0 local, manual prices.
-- `src/agent/guard.js` — safety rules enforced in code: site block / act-only lists, risky-label detection (EN+RU), secret fields.
+- `src/agent/guard.js` — safety rules enforced in code: site block / act-only lists, risky-label detection (EN, RU, ES, PT, FR, ZH, JA), secret fields.
 - `src/agent/browser.js` — CDP via `chrome.debugger` (trusted mouse/keyboard, screenshots, `Runtime.evaluate` for `run_js`) + injection of the content script.
 - `src/content/page.js` — injected into the page (isolated world): DOM snapshot with stable `data-dsa` ids, hit-testing, `inspect*` for safety checks, card-number masking, overlay (cursor, aurora frame, set-of-marks). Guarded by `window.__dsa.v` (now 4) — bump `v` in page.js **and** browser.js when changing its API.
 - `src/agent/prompt.js` — system prompt + tool schemas. **Keep them static** (no dates/ids): they are the cached prefix.

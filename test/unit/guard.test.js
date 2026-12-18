@@ -75,3 +75,16 @@ test('redactSecrets: secret values wrapped in char codes, split, reversed, base6
   for (const leak of ['4532', '52,53,51', 'k7Zq', '19-revolp', 'azdaWi1wbG92ZXItOTE', '6b375a71', '0x35']) assert.ok(!out.includes(leak), leak + ' in ' + out);
   assert.equal(redactSecrets('id 12854, total 1582, year 2026', sec), 'id 12854, total 1582, year 2026');
 });
+
+test('riskyLabel: pay / delete / send / publish buttons in es, pt, fr, zh, ja — and no false alarms', () => {
+  const risky = ['Pagar ahora', 'Finalizar compra', 'Eliminar cuenta', 'Enviar mensaje', 'Publicar', 'Reservar mesa',
+    'Comprar agora', 'Fazer pedido', 'Excluir conta', 'Apagar', 'Postar', 'Cancelar assinatura',
+    'Payer maintenant', 'Passer la commande', 'Supprimer le compte', 'Envoyer', 'Publier', "S'abonner", 'Réserver',
+    '立即购买', '提交订单', '删除', '发送', '发布', '去结算',
+    '購入する', '注文を確定', '削除', '送信', '投稿する', '公開', 'お支払いへ進む',
+    'Confirmar compra', 'Tramitar pedido', 'Compra ahora', 'Paga ahora', 'Suscríbete', 'Fechar pedido', 'Finalizar pedido', 'Concluir compra', 'Pagamento', 'Deletar conta',
+    "Confirmer l'achat", 'Finaliser l’achat', 'レジに進む', '確定する'];
+  for (const l of risky) assert.ok(riskyLabel(l), l);
+  const safe = ['Designer', 'Ver detalles', 'Siguiente', 'Próximo', 'Paramètres', 'Accueil', 'Rechercher', '下一步', '搜索', '詳細を見る', '次へ', 'Español', 'Pagina 2', '注文履歴', '投稿一覧', '予約一覧', '支払い方法', '支付方式', '发布时间'];
+  for (const l of safe) assert.equal(riskyLabel(l), '', l);
+});

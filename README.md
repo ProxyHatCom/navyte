@@ -26,6 +26,7 @@ Navyte lives in Chrome's side panel. Tell it what to do — *"archive all 500 me
 - **Files and skills.** Give it a Word, Excel, PDF or any text file; it reads them and can upload them to a site. Skills are saved instructions, like a forum's rules or *Human-Type* (text that reads as typed by a person).
 - **Any model, including local.** Bring your own key, or run a model on your machine — nothing leaves it.
 - **Safe by default.** Payments, deletions, sending and password fields need your OK. Card numbers are masked before the model sees the page. Block sites you never want touched.
+- **Seven languages.** English, Chinese (Simplified), Spanish, Portuguese, French, Japanese and Russian; it follows your browser.
 
 <p align="center"><img src="assets/screens/overview.png" width="880" alt="The side panel in light and dark mode: a new chat, a finished task with its steps and cost, a confirmation before paying, the model menu"></p>
 
