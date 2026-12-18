@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 — 2026-12-18
+
+- **New home:** the project now lives at https://github.com/ProxyHatCom/navyte (Settings → GitHub, the privacy policy and the OpenRouter referrer point there).
+
 ## 1.2.0 — 2026-12-18
 
 - **Five more languages:** Chinese (Simplified), Spanish, Portuguese (Brazil), French and Japanese, next to English and Russian — the whole interface, the document page and the Chrome Web Store name and description. Navyte follows the browser's language; Settings → Appearance → Language to pick another.

@@ -1,6 +1,6 @@
 {
   "name": "navyte",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "Navyte — AI agent for your real Chrome tabs, with any model and per-step cost",
