@@ -414,6 +414,30 @@ details.think .txt { margin: 4px 0 6px; padding-left: 10px; border-left: 1px sol
 .app.running .composer::before { opacity: 1; animation: aurora 3.2s linear infinite; }
 @keyframes aurora { to { --a: 360deg; } }
 
+/* attachments above the input */
+.atts { display: flex; flex-wrap: wrap; gap: 6px; max-height: 98px; overflow-y: auto; margin: 0 0 8px -4px; scrollbar-width: thin; }
+.att {
+  flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: calc(50% - 3px); height: 44px;
+  padding: 0 2px 0 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+  animation: pop-in .18s var(--ease);
+}
+.att-ico { width: 32px; height: 32px; flex: none; border-radius: 8px; display: grid; place-items: center; overflow: hidden; background: var(--accent-soft); color: var(--accent); }
+.att-ico img { width: 100%; height: 100%; object-fit: cover; }
+.att-ico .i { width: 17px; height: 17px; }
+.att.warn .att-ico { background: var(--surface-2); color: var(--text-3); }
+.att.busy .att-ico .i { animation: spin 1.2s linear infinite; }
+.att-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.att-t b { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-t small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att-x { width: 26px; height: 26px; flex: none; color: var(--text-3); }
+.att-x .i { width: 14px; height: 14px; }
+.app.dragging .composer { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-1); }
+.msg-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.msg-user > .msg-files:not(:first-child) { margin-top: 6px; }
+.msg-file { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 999px; background: var(--bg); font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg-file .i { width: 13px; height: 13px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .att { animation: none; } .att.busy .att-ico .i { animation: none; } }
+
 #input {
   display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent;
   font: 15px/1.45 var(--font); color: var(--text);

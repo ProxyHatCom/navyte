@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toDocx } from '../../src/panel/docx.js';
+import { parse } from '../../src/panel/markdown.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = path.join(root, 'test/e2e/fixtures');
@@ -267,6 +269,25 @@ CASES.report = {
     return short.length <= 300 && env.note.rows >= 14 && env.note.kept && env.note.docx.ok && Object.values(env.note.log).every(Boolean);
   },
 };
+// files in chat: a Word file and a CSV are read in the panel; the CSV is then uploaded through a
+// button that opens the system file dialog (intercepted) on the page
+CASES.files = {
+  url: '/upload.html', mode: 'fast', effort: 'low', settings: { safety: 'ask' }, confirm: 'once',
+  attach: () => {
+    const rows = Array.from({ length: 20 }, (_, i) => `SKU-${100 + i},Item ${i + 1},${(i + 1) * 3}.50`);
+    return [
+      { name: 'notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(toDocx(parse('# Поставка\n\nКод склада для этой поставки: **ZX-4471**. Срок — пятница.\n\n- палеты: 3\n- водитель: Олег'))) },
+      { name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from(['sku,name,price', ...rows].join('\n') + '\n') },
+    ];
+  },
+  task: 'Какой код склада указан в notes.docx и сколько строк с товарами (без заголовка) в prices.csv? Потом загрузи prices.csv в «Price list» на этой странице.',
+  check: async (page, panel, env) => {
+    const answer = await panel.textContent('.answer .md');
+    env.note.out = (await page.textContent('#out')).trim();
+    env.note.chips = await panel.$$eval('.msg-user .msg-file', (e) => e.map((x) => x.textContent));
+    return /ZX-4471/.test(answer) && /\b20\b/.test(answer) && /Uploaded prices\.csv: \d+ bytes, 21 lines \(price list field\)/.test(env.note.out) && env.note.chips.length === 2 && env.note.confirms >= 1;
+  },
+};
 // other providers, each with its own key; skipped when the key is missing
 const profileCase = (id, profile) => ({
   url: '/form.html', mode: 'fast', effort: 'off', timeout: id === 'ollama' ? 900000 : 240000,
@@ -286,7 +307,7 @@ if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
   task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
   check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
 });
-const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report'];
+const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report', 'files'];
 
 const only = process.argv.slice(2);
 const names = only.length ? only : DEFAULT_CASES;
@@ -330,6 +351,10 @@ for (const name of names) {
 
   let cursorSeen = false;
   const t0 = Date.now();
+  if (c.attach) {
+    await panel.setInputFiles('#fileInput', c.attach());
+    await panel.waitForFunction(() => document.querySelectorAll('.att').length && !document.querySelector('.att.busy'), null, { timeout: 30000 });
+  }
   await panel.fill('#input', c.task);
   await panel.click('#sendBtn');
   const watcher = c.watchCursor ? (async () => {

@@ -43,11 +43,14 @@
 
 <footer class="dock">
   <div class="composer" id="composer">
+    <div class="atts" id="atts" hidden></div>
     <textarea id="input" rows="1" spellcheck="false"></textarea>
     <div class="tools-row">
       <button class="chip" id="modeBtn" aria-haspopup="menu"></button>
       <button class="chip" id="effortBtn" aria-haspopup="menu"></button>
       <button class="ib sm" id="followBtn" aria-pressed="true"></button>
+      <button class="ib sm" id="attachBtn" data-i18n-title="attach" data-i18n-aria="attach" data-icon="paperclip"></button>
+      <input type="file" id="fileInput" multiple hidden>
       <span class="spacer"></span>
       <button class="send" id="sendBtn" disabled><span class="s-go" data-icon="arrowUp"></span><span class="s-stop" data-icon="stop"></span></button>
     </div>

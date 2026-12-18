@@ -337,13 +337,14 @@ async function pdfLib() {
 }
 async function readPdf(u8, { scans = true } = {}) {
   const lib = await pdfLib();
-  let doc;
+  let doc, task;
   try {
-    doc = await lib.getDocument({
+    task = lib.getDocument({
       data: u8, isEvalSupported: false, useSystemFonts: true,
       cMapUrl: new URL('../vendor/pdfjs/cmaps/', import.meta.url).href, cMapPacked: true,
       wasmUrl: new URL('../vendor/pdfjs/wasm/', import.meta.url).href,
-    }).promise;
+    });
+    doc = await task.promise;
   } catch (e) {
     if (e?.name === 'PasswordException') throw new Error('the PDF is password-protected');
     throw e;
@@ -384,9 +385,11 @@ async function readPdf(u8, { scans = true } = {}) {
       images.push({ page: p, url: canvas.toDataURL('image/jpeg', 0.82), w: canvas.width, h: canvas.height });
     }
   }
-  await doc.destroy();
+  const pages = doc.numPages;
+  await task.destroy();
   const scanned = blank.length ? `, ${blank.length} page(s) without text (scans)` : '';
-  return { text: parts.join('\n\n'), info: `PDF, ${doc.numPages} pages${scanned}`, pages: doc.numPages, images };
+  // only scans: no text at all (the page images are the content)
+  return { kind: 'text', text: blank.length === parts.length ? '' : parts.join('\n\n'), info: `PDF, ${pages} page${pages === 1 ? '' : 's'}${scanned}`, pages, images };
 }
 
 // ---- images --------------------------------------------------------------------------------
@@ -425,7 +428,7 @@ export async function readAttachment(file) {
     else if (TEXT_EXT.has(ext) || /^text\/|json|xml|javascript|yaml|csv|svg/.test(base.type) || ext === 'svg' || looksText(u8)) r = { text: decodeText(u8), info: ext ? `.${ext} text` : 'text' };
     if (!r) return { ...base, kind: 'binary', info: base.type || (ext ? `.${ext} file` : 'file'), note: 'not a readable document; it can still be uploaded to a site' };
     const text = r.text != null ? String(r.text).slice(0, LIMITS.text) : undefined;
-    const kind = r.images?.length && !text ? 'image' : 'text';
+    const kind = r.kind || (r.images?.length && !text ? 'image' : 'text');
     return { ...base, kind, ...r, text, ...(r.text && r.text.length > LIMITS.text ? { note: `only the first ${LIMITS.text} characters are kept` } : {}) };
   } catch (e) {
     return { ...base, kind: 'binary', info: base.type || (ext ? `.${ext} file` : 'file'), note: 'could not read it: ' + (e?.message || e) };

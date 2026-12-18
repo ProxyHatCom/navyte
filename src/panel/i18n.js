@@ -60,6 +60,8 @@ const en = {
   confirm_script: 'The agent wants to run a script on {host}:',
   confirm_domain: 'The agent wants to open {host}.',
   confirm_dialog: '{host} asks: “{label}” Press OK?',
+  confirm_upload: 'The agent wants to upload {label} to {host}.',
+  attach: 'Attach files', attReading: 'Reading…', attNoText: 'No text, can be uploaded', attRemove: 'Remove', attMax: 'Up to {n} files at once', attWait: 'The files are still being read', attTask: 'Look at the attached files and tell me briefly what is in them.',
   confirm_budget: 'This task has spent {label} — more than your limit. Continue?',
   secret_password: 'password field', secret_card: 'card field', thisPage: 'this page',
   allowOnce: 'Allow', allowTask: 'Allow for this task', allowSite: 'Always on {host}', deny: 'Deny',
@@ -112,7 +114,7 @@ const en = {
   cpContext: 'Context now', cpPrice: 'Price $/1M', cpRate: 'DeepSeek rate now', peak: 'peak', offpeak: 'off-peak −50%', cpUnknown: 'Price unknown — set it in the model',
 
   needModel: 'Add a model first',
-  ex_you: 'You', ex_agent: 'Agent', ex_steer: 'You, during the run', ex_ask: 'Agent asks', ex_answer: 'Answer', ex_tools: 'Steps: {n}',
+  ex_you: 'You', ex_agent: 'Agent', ex_steer: 'You, during the run', ex_ask: 'Agent asks', ex_answer: 'Answer', ex_tools: 'Steps: {n}', ex_file: 'File',
   ex_done: 'done', ex_failed: 'not done', ex_tasks: 'tasks: {n}',
 };
 
@@ -174,6 +176,8 @@ const ru = {
   confirm_script: 'Агент хочет выполнить скрипт на {host}:',
   confirm_domain: 'Агент хочет открыть {host}.',
   confirm_dialog: '{host} спрашивает: «{label}» Нажать OK?',
+  confirm_upload: 'Агент хочет загрузить {label} на {host}.',
+  attach: 'Прикрепить файлы', attReading: 'Читаю…', attNoText: 'Без текста, можно загрузить', attRemove: 'Убрать', attMax: 'Не больше {n} файлов за раз', attWait: 'Файлы ещё читаются', attTask: 'Посмотри прикреплённые файлы и коротко скажи, что в них.',
   confirm_budget: 'Задача потратила {label} — больше вашего лимита. Продолжить?',
   secret_password: 'поле пароля', secret_card: 'поле банковской карты', thisPage: 'этой странице',
   allowOnce: 'Разрешить', allowTask: 'Разрешать в этой задаче', allowSite: 'Всегда на {host}', deny: 'Запретить',
@@ -226,7 +230,7 @@ const ru = {
   cpContext: 'Контекст сейчас', cpPrice: 'Цена $/1M', cpRate: 'Тариф DeepSeek сейчас', peak: 'пик', offpeak: 'вне пика −50%', cpUnknown: 'Цена неизвестна — укажите её в модели',
 
   needModel: 'Сначала добавьте модель',
-  ex_you: 'Вы', ex_agent: 'Агент', ex_steer: 'Вы, по ходу', ex_ask: 'Вопрос агента', ex_answer: 'Ответ', ex_tools: 'Шагов: {n}',
+  ex_you: 'Вы', ex_agent: 'Агент', ex_steer: 'Вы, по ходу', ex_ask: 'Вопрос агента', ex_answer: 'Ответ', ex_tools: 'Шагов: {n}', ex_file: 'Файл',
   ex_done: 'готово', ex_failed: 'не выполнено', ex_tasks: 'задач: {n}',
 };
 

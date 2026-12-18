@@ -10,6 +10,8 @@ import { providerLogo } from './logos.js';
 import { t, setLang, applyDom, locale } from './i18n.js';
 import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, saveSession, deleteSession, clearSessions, locked, debugLog } from './sessions.js';
 import { shapeAnswer } from './answer.js';
+import { readAttachment } from './files.js';
+import { filesBlock, size as fileSize } from '../agent/attach.js';
 import * as store from './store.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -34,6 +36,7 @@ let sess = null; // { id, title, created, updated, mode, model, usd, ms, runs, s
 let ui = null; // the run block being written
 let lastActs = [];
 let runPromise = null, savePromise = null;
+let atts = []; // files attached to the next message: {key, file, busy, att} (see attachments)
 const logPush = (e) => { if (sess) sess.log.push(e); };
 
 // ---------------------------------------------------------------- settings
@@ -452,8 +455,8 @@ function renderLog(log) {
       continue;
     }
     if (e.k !== 'result') r = null;
-    if (e.k === 'user' || e.k === 'answer') add(esc(e.text || '—'), 'msg-user');
-    else if (e.k === 'steer') add(esc(e.text), 'msg-user steer');
+    if (e.k === 'user' || e.k === 'answer') add(esc(e.text || (e.files?.length ? '' : '—')) + filesHtml(e.files), 'msg-user');
+    else if (e.k === 'steer') add(esc(e.text) + filesHtml(e.files), 'msg-user steer');
     else if (e.k === 'ask') add(`<div class="c-title">${icon('ask_user')}<span>${esc(t('agentAsks'))}</span></div><div class="c-text md">${md(e.text)}</div>`, 'card ask resolved');
     else if (e.k === 'confirm') { const c = add(`<div class="c-title">${icon('shield')}<span>${esc(t('confirmTitle'))}</span></div><div class="c-text">${esc(e.text)}</div>`, 'card confirm'); resolveCard(c, e.ans && e.ans !== 'deny'); }
     else if (e.k === 'note') add(esc(e.text), 'note');
@@ -583,6 +586,80 @@ function renderWelcome() {
 }
 $('#welcomeProviders').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) openProfile(null, b.dataset.p); };
 
+// ---------------------------------------------------------------- attachments
+// Files are read right away in the panel (nothing leaves the browser); on send they are stored in
+// IndexedDB with the chat, so the agent can read more of them later or upload them to a site.
+const MAX_ATTS = 10;
+const attBox = $('#atts');
+function renderAtts() {
+  attBox.hidden = !atts.length;
+  attBox.innerHTML = atts.map((a) => {
+    const img = a.att?.kind === 'image' && a.att.images?.[0]?.url;
+    const bad = a.att?.kind === 'binary';
+    const sub = a.busy ? t('attReading') : bad ? t('attNoText') : fileSize(a.file.size);
+    const tip = [a.file.name, a.att?.info, a.att?.note].filter(Boolean).join(' — ');
+    return `<div class="att${a.busy ? ' busy' : ''}${bad ? ' warn' : ''}" title="${esc(tip)}"><span class="att-ico">${img ? `<img src="${img}" alt="">` : icon('file')}</span>`
+      + `<span class="att-t"><b>${esc(a.file.name)}</b><small>${esc(sub)}</small></span>`
+      + `<button class="ib sm att-x" data-key="${a.key}" title="${esc(t('attRemove'))}" aria-label="${esc(t('attRemove'))}">${icon('x')}</button></div>`;
+  }).join('');
+  updateSend();
+}
+function addFiles(list) {
+  for (const file of list) {
+    if (atts.length >= MAX_ATTS) { toast(t('attMax', { n: MAX_ATTS })); break; }
+    const a = { key: Math.random().toString(36).slice(2), file, busy: true, att: null };
+    atts.push(a);
+    readAttachment(file)
+      .catch((e) => ({ name: file.name, type: file.type, size: file.size, kind: 'binary', info: file.type || 'file', note: 'could not read it: ' + e.message }))
+      .then((att) => { a.att = att; a.busy = false; if (atts.includes(a)) renderAtts(); });
+  }
+  renderAtts();
+  input.focus();
+}
+// on send: store the files with the chat → records for the agent (text, images, original for upload)
+async function takeFiles() {
+  const list = atts.filter((a) => a.att);
+  atts = [];
+  renderAtts();
+  const out = [];
+  for (const a of list) {
+    const r = { ...a.att, id: store.newId('f'), sid: sess?.id || '', name: a.file.name, type: a.file.type || a.att.type || '', size: a.file.size, lastModified: a.file.lastModified, created: Date.now() };
+    try { await store.put('files', { ...r, blob: a.file }); } catch (e) { add(esc(t('saveFailed', { msg: e.message })), 'note'); }
+    out.push(r);
+  }
+  return out;
+}
+const filesLog = (files) => (files?.length ? { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {});
+const filesHtml = (files) => (files?.length ? `<div class="msg-files">${files.map((f) => `<span class="msg-file">${icon('paperclip')}${esc(f.name)}</span>`).join('')}</div>` : '');
+// a message that can only be text (answer, steering): the files as a note, images via read_file
+const withFiles = (text, files) => (files?.length ? `${text || t('attTask')}\n\n${filesBlock(files, { vision: settings.llm?.vision !== false, images: false }).text}` : text);
+
+attBox.addEventListener('click', (e) => {
+  const b = e.target.closest('.att-x');
+  if (!b) return;
+  atts = atts.filter((a) => a.key !== b.dataset.key);
+  renderAtts();
+});
+$('#attachBtn').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+input.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+// drag & drop anywhere on the panel
+let dragDepth = 0;
+const dragsFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragenter', (e) => { if (!dragsFiles(e)) return; e.preventDefault(); dragDepth++; app.classList.add('dragging'); });
+document.addEventListener('dragover', (e) => { if (dragsFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+document.addEventListener('dragleave', (e) => { if (!dragsFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; app.classList.remove('dragging'); } });
+document.addEventListener('drop', (e) => {
+  if (!dragsFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  app.classList.remove('dragging');
+  addFiles([...e.dataTransfer.files]);
+});
+
 // ---------------------------------------------------------------- run
 function setRunning(on) {
   sendBtn.classList.toggle('stop', on);
@@ -592,7 +669,7 @@ function setRunning(on) {
   input.placeholder = agent?.pendingAsk ? t('placeholderAnswer') : on ? t('placeholderRun') : t('placeholder');
   updateSend();
 }
-function updateSend() { sendBtn.disabled = !(sendBtn.classList.contains('stop') || input.value.trim()); }
+function updateSend() { sendBtn.disabled = !(sendBtn.classList.contains('stop') || input.value.trim() || atts.length); }
 
 async function targetTabId() {
   const q = new URLSearchParams(location.search).get('tab');
@@ -603,33 +680,39 @@ async function targetTabId() {
 
 async function submit() {
   const text = input.value.trim();
+  if (atts.some((a) => a.busy)) { toast(t('attWait')); return; }
   if (agent?.pendingAsk) {
-    add(esc(text || '—'), 'msg-user');
+    const files = await takeFiles();
+    add(esc(text || (files.length ? '' : '—')) + filesHtml(files), 'msg-user');
     $$('.card.ask:not(.resolved)').forEach((c) => c.classList.add('resolved'));
-    logPush({ k: 'answer', text, at: Date.now() });
+    logPush({ k: 'answer', text, ...filesLog(files), at: Date.now() });
     input.value = ''; autosize();
-    agent.answer(text);
+    agent.answer(withFiles(text, files));
     setRunning(true);
     return;
   }
   if (agent?.running) {
-    if (!text) return;
-    if (ui) add(esc(text), 'msg-user steer', ui.list); else add(esc(text), 'msg-user steer');
-    logPush({ k: 'steer', text, at: Date.now() });
-    agent.say(text);
+    if (!text && !atts.length) return;
+    const files = await takeFiles();
+    const html = esc(text) + filesHtml(files);
+    if (ui) add(html, 'msg-user steer', ui.list); else add(html, 'msg-user steer');
+    logPush({ k: 'steer', text, ...filesLog(files), at: Date.now() });
+    agent.say(withFiles(text, files));
     input.value = ''; autosize();
     return;
   }
-  if (!text) return;
+  if (!text && !atts.length) return;
   if (!activeProfile(settings)) { toast(t('needModel')); return openProfile(null); }
   const tabId = await targetTabId();
   if (!tabId) return;
+  const task = text || t('attTask');
   input.value = ''; autosize();
   closeFloats();
   $$('.answer .next').forEach((n) => n.remove());
-  add(esc(text), 'msg-user');
-  if (!sess) sess = newSession(text);
-  logPush({ k: 'user', text, at: Date.now() });
+  if (!sess) sess = newSession(task);
+  const files = await takeFiles();
+  add(esc(text) + filesHtml(files), 'msg-user');
+  logPush({ k: 'user', text, ...filesLog(files), at: Date.now() });
   if (!agent) agent = makeAgent();
   settings.llm = currentLlm();
   agent.settings = settings;
@@ -637,12 +720,12 @@ async function submit() {
   ui = newRun();
   setTitle(t('reading'));
   setRunning(true);
-  runPromise = agent.run(text, tabId).catch((e) => { onEvent('done', { task: text, result: t('error', { msg: e.message }), success: false, ms: 0, usd: 0 }); });
+  runPromise = agent.run(task, tabId, { files }).catch((e) => { onEvent('done', { task, result: t('error', { msg: e.message }), success: false, ms: 0, usd: 0 }); });
 }
 
 // events of an agent that was abandoned (see stopAndWait) are dropped: it must not touch the new chat
 function makeAgent() {
-  const a = new Agent({ settings, t, emit: (type, d) => { if (a === agent) wrapEmit(type, d); } });
+  const a = new Agent({ settings, t, emit: (type, d) => { if (a === agent) wrapEmit(type, d); }, files: { get: (id) => store.get('files', id) } });
   return a;
 }
 function wrapEmit(type, d) {

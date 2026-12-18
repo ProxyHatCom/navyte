@@ -6,7 +6,14 @@ import { renderDiff, renderFull } from './diff.js';
 import { SYSTEM_PROMPT, TOOLS, taskMessage, COMPACT_PROMPT } from './prompt.js';
 import { Browser, StopError } from './browser.js';
 import { searchAll, readUrls, pickEngines } from './research.js';
+import { filesBlock, readFile, size as fileSize } from './attach.js';
 
+const b64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const MAX_RESULT = 4000;
@@ -45,8 +52,9 @@ const EN = {
 const enT = (k, p = {}) => String(EN[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => p[x] ?? '');
 
 export class Agent {
-  constructor({ settings, emit, t }) {
+  constructor({ settings, emit, t, files }) {
     this.settings = settings;
+    this.files = files || null; // attachments: {get(id)} → stored file record (IndexedDB in the panel)
     this.emit = emit || (() => {});
     this.t = t || enT;
     this.allowed = new Set(); // "allow for this task" answers
@@ -223,7 +231,7 @@ export class Agent {
   }
 
   // ---- run -------------------------------------------------------------------
-  async run(task, tabId) {
+  async run(task, tabId, { files = [] } = {}) {
     if (this.running) throw new Error('already running');
     this.running = true;
     this.stopped = false;
@@ -246,7 +254,9 @@ export class Agent {
       this.lastState = null; // new task always starts from a full state
       const stateText = await this.observe({ forceFull: true }).catch((e) => `PAGE STATE: unavailable (${e.message})`);
       if (first) this.messages.push({ role: 'system', content: SYSTEM_PROMPT });
-      this.messages.push({ role: 'user', content: taskMessage({ task, mode: this.settings.mode, stateText, first }) });
+      const att = filesBlock(files, { vision: this.llm.vision !== false });
+      const text = taskMessage({ task, mode: this.settings.mode, stateText, first, files: att.text });
+      this.messages.push({ role: 'user', content: att.images.length ? [{ type: 'text', text }, ...att.images] : text });
       this.task = task;
 
       const maxSteps = Number(this.settings.maxSteps) || 150;
@@ -420,7 +430,7 @@ export class Agent {
     const withImg = this.messages.filter((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'));
     if (withImg.length < PRUNE_AT) return;
     for (const m of withImg.slice(0, withImg.length - KEEP_IMAGES)) {
-      m.content = m.content.map((p) => (p.type === 'image_url' ? { type: 'text', text: '[old screenshot removed]' } : p));
+      m.content = m.content.map((p) => (p.type === 'image_url' ? { type: 'text', text: '[old image removed]' } : p));
       if (m.content.every((p) => p.type === 'text')) m.content = m.content.map((p) => p.text).join('\n');
     }
   }
@@ -489,6 +499,8 @@ export class Agent {
         this.emit('status', { text: this.t('searching', { engines: engines.map((e) => e.name).join(', ') }) });
         return truncate(await searchAll(String(args.query || '').trim(), engines, { windowId: cur.windowId, isStopped: () => this.stopped }), 9000);
       }
+      case 'read_file': return readFile(await this.file(args.file), args, { vision: this.llm.vision !== false });
+      case 'upload_file': return this.toolUpload(args);
       case 'read_urls': {
         const cur = await this.browser.tab();
         const all = (Array.isArray(args.urls) ? args.urls : [args.urls]).filter(Boolean).map((u) => withScheme(String(u).trim()));
@@ -768,6 +780,37 @@ export class Agent {
       { type: 'text', text: `Screenshot ${shot.width}x${shot.height}px of the viewport${marks ? ' with element ids' : ''}${note}. x,y coordinates for actions are in these pixels.${stateText ? '\n\n' + stateText : ''}` },
       { type: 'image_url', image_url: image },
     ];
+  }
+
+  async file(id) {
+    const key = String(id ?? '').trim().replace(/^"|"$/g, '');
+    const f = key && this.files ? await this.files.get(key).catch(() => null) : null;
+    if (!f) throw new Error(`no attached file "${key}" — use an id from the ATTACHED FILES list`);
+    return f;
+  }
+
+  // a file the user attached → the page's file field (or drop zone); the user confirms in Balanced
+  async toolUpload({ file, id }) {
+    const ids = (Array.isArray(file) ? file : String(file ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+    if (!ids.length) throw new Error('file is required');
+    if (id == null) throw new Error('id of the file field / upload button / drop zone is required');
+    const recs = [];
+    for (const x of ids) recs.push(await this.file(x));
+    const missing = recs.find((r) => !(r.blob instanceof Blob));
+    if (missing) throw new Error(`the original of ${missing.name} is not stored (attach it again)`);
+    const total = recs.reduce((s, r) => s + r.blob.size, 0);
+    if (total > 30 * 1024 * 1024) throw new Error(`too big to upload this way (${fileSize(total)}; up to 30 MB at once)`);
+    const tab = await this.browser.tab();
+    const err = this.siteError(tab.url, true);
+    if (err) return err;
+    const names = recs.map((r) => r.name).join(', ');
+    if (!(await this.confirm('upload', hostOf(tab.url), names))) throw new Error(`the user declined uploading ${names} — do not retry; ask_user or continue without it`);
+    const payload = await Promise.all(recs.map(async (r) => ({ name: r.name, type: r.type || r.blob.type || '', lastModified: r.lastModified || Date.now(), b64: await b64(r.blob) })));
+    const res = await this.browser.uploadFiles(Number(id), payload, async () => { const pt = await this.point({ id: Number(id) }); await this.browser.clickAt(pt.x, pt.y, { human: this.human }); });
+    this.lastState = null;
+    await this.browser.settle({ human: this.human }).catch(() => {});
+    const how = res.via === 'drop' ? 'dropped onto the element' : res.via === 'chooser' ? 'put into the file dialog it opened' : 'put into the file field';
+    return `${names} ${how}${res.accept ? ` (the field accepts: ${res.accept})` : ''}. Check the page for the result.\n\n${await this.observe()}`;
   }
 
   async toolTabs({ action, url, tab_id, background }) {

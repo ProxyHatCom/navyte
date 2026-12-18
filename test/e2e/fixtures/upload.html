@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Supplier portal — upload</title>
+<style>body{font:15px system-ui;margin:40px;max-width:640px}.w{border:1px solid #ccc;border-radius:10px;padding:16px;margin:12px 0}#zone{border:2px dashed #aaa;border-radius:10px;padding:24px;text-align:center;color:#666}</style></head>
+<body>
+<h1>Supplier portal</h1>
+<div class="w"><h2>Price list</h2><p>CSV with the current prices.</p><button type="button" id="pickCsv">Choose price list</button></div>
+<div class="w"><h2>Company logo</h2><button type="button" id="pickLogo">Choose logo</button></div>
+<div id="zone">…or drop files here</div>
+<p id="out">No file uploaded yet.</p>
+<!-- the real inputs live outside the widgets (as many upload libraries do): clicking a button opens the file dialog -->
+<input type="file" id="csv" accept=".csv,text/csv" style="display:none">
+<input type="file" id="logo" accept="image/*" style="display:none">
+<script>
+  const out = document.getElementById('out');
+  const show = async (f, how) => { const t = await f.text(); out.textContent = `Uploaded ${f.name}: ${f.size} bytes, ${t.trim().split('\n').length} lines (${how})`; };
+  document.getElementById('pickCsv').onclick = () => document.getElementById('csv').click();
+  document.getElementById('pickLogo').onclick = () => document.getElementById('logo').click();
+  document.getElementById('csv').addEventListener('change', (e) => e.target.files[0] && show(e.target.files[0], 'price list field'));
+  document.getElementById('logo').addEventListener('change', (e) => e.target.files[0] && show(e.target.files[0], 'logo field'));
+  const zone = document.getElementById('zone');
+  zone.addEventListener('dragover', (e) => e.preventDefault());
+  zone.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) show(f, 'drop zone'); });
+</script>
+</body></html>

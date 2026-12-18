@@ -54,7 +54,7 @@ const docBody = (b, docs) => (b.doc && docs.find((d) => d.id === b.doc.id)?.md) 
 export function toMarkdown(rec, docs = []) {
   const L = [`# ${rec.title}`, '', `_${head(rec)}_`, ''];
   for (const b of blocks(rec.log)) {
-    if (b.k === 'user') L.push(`### ${t('ex_you')}${b.at ? ' · ' + hm(b.at) : ''}`, '', b.text, '');
+    if (b.k === 'user') L.push(`### ${t('ex_you')}${b.at ? ' · ' + hm(b.at) : ''}`, '', ...(b.text ? [b.text] : []), ...(b.files || []).map((f) => `📎 ${f.name}`), '');
     else if (b.k === 'steer') L.push(`> **${t('ex_steer')}:** ${b.text.replace(/\n/g, '\n> ')}`, '');
     else if (b.k === 'ask') L.push(`> **${t('ex_ask')}:** ${b.text.replace(/\n/g, '\n> ')}`, '');
     else if (b.k === 'answer') L.push(`> **${t('ex_answer')}:** ${b.text.replace(/\n/g, '\n> ')}`, '');
@@ -68,7 +68,7 @@ export function toMarkdown(rec, docs = []) {
 export function toText(rec, docs = []) {
   const L = [rec.title, head(rec), ''];
   for (const b of blocks(rec.log)) {
-    if (b.k === 'user') L.push(`[${t('ex_you')}${b.at ? ' ' + hm(b.at) : ''}]`, b.text, '');
+    if (b.k === 'user') L.push(`[${t('ex_you')}${b.at ? ' ' + hm(b.at) : ''}]`, ...(b.text ? [b.text] : []), ...(b.files || []).map((f) => `[${t('ex_file')}: ${f.name}]`), '');
     else if (b.k === 'steer') L.push(`[${t('ex_steer')}] ${b.text}`, '');
     else if (b.k === 'ask') L.push(`[${t('ex_ask')}] ${b.text}`, '');
     else if (b.k === 'answer') L.push(`[${t('ex_answer')}] ${b.text}`, '');
@@ -116,7 +116,7 @@ export function debugLog({ rec, docs = [], settings = {}, version = '', ua = '' 
   L.push('## What the user saw', '');
   for (const e of rec.log || []) {
     const at = e.at ? `[${new Date(e.at).toISOString().slice(11, 19)}] ` : '';
-    if (e.k === 'user') L.push(`${at}**User:** ${e.text}`, '');
+    if (e.k === 'user') L.push(`${at}**User:** ${e.text}${e.files?.length ? ` (files: ${e.files.map((f) => `${f.name} ${f.id}`).join(', ')})` : ''}`, '');
     else if (e.k === 'steer') L.push(`${at}**User (during the run):** ${e.text}`, '');
     else if (e.k === 'answer') L.push(`${at}**User answered:** ${e.text}`, '');
     else if (e.k === 'ask') L.push(`${at}**Agent asked:** ${e.text}`, '');

@@ -17,6 +17,7 @@ After actions you receive the page state: URL, title, scroll position, then one 
 - Wait for slow content with {"action":"wait","text":"expected text"} rather than repeated state checks.
 - If something fails twice the same way, change the approach (different element, keyboard, navigation by URL, run_js).
 - Tabs: you may open, switch and close tabs (tabs tool) whenever it helps, e.g. to keep the user's page while looking something up elsewhere. Links that open a new tab switch you to it automatically. Close tabs you opened and no longer need.
+- Files the user attached come with the task (id, name, text or images). read_file reads more of a big one (offset, find) or a page image; upload_file puts one into a site's file field, upload button or drop zone — never click an upload button yourself (it opens a system dialog you cannot use).
 - Web research: search queries several search engines at once and returns merged results; read_urls reads up to 6 pages in parallel (background tabs) and returns their text — much cheaper than opening and scrolling pages one by one. Use the current tab only when you must interact with a site (filters, logins, forms).
 
 ## Rules
@@ -144,6 +145,38 @@ export const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'read_file',
+      description: 'Read an attached file: from offset (8000 characters), or the places where find occurs, or the image of a PDF page.',
+      parameters: {
+        type: 'object',
+        properties: {
+          file: { type: 'string', description: 'File id from ATTACHED FILES' },
+          offset: { type: 'integer', description: 'Character to start from (default 0)' },
+          find: { type: 'string', description: 'Text to look for (case-insensitive)' },
+          page: { type: 'integer', description: 'PDF page whose image to show' },
+        },
+        required: ['file'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'upload_file',
+      description: 'Put attached file(s) into the page: a file input, an upload button or a drop zone.',
+      parameters: {
+        type: 'object',
+        properties: {
+          file: { type: 'string', description: 'File id from ATTACHED FILES; several: comma-separated' },
+          id: { type: 'integer', description: 'Element id of the file field, upload button or drop zone' },
+        },
+        required: ['file', 'id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'read_urls',
       description: 'Read the text of up to 6 web pages in parallel (background tabs, closed afterwards). Returns each page\'s title and main text. Use find (several terms separated by |) to get only matching lines. Does not change the current tab.',
       parameters: {
@@ -223,13 +256,13 @@ export const TOOLS = [
   },
 ];
 
-export function taskMessage({ task, mode, stateText, first }) {
+export function taskMessage({ task, mode, stateText, first, files = '' }) {
   const modeLine = mode === 'human'
     ? 'Mode: HUMAN — actions are performed with a visible, human-like mouse and typing. Prefer act over run_js for interactions (run_js only to read data), unless the user explicitly asks for bulk speed.'
     : mode === 'research'
       ? 'Mode: RESEARCH — investigate the question on the web, the current page is only context. Plan briefly, then: search (several engines at once) with 1–3 well-chosen queries (add English queries when that finds more), read_urls on the 3–6 most promising sources in parallel, refine and repeat until the facts are confirmed by independent sources (usually 2–4 rounds). Open a tab (tabs open) only for sites that need interaction. Finish with done: result = the short direct answer; report = the options/variants found, each with key facts and a source link [title](url), disagreements between sources noted.'
       : 'Mode: FAST — act runs instantly; use run_js freely for bulk work.';
-  return `${first ? '' : 'New task in the same session.\n'}TASK: ${task}\n${modeLine}\nTime: ${new Date().toString().slice(0, 24)}\n\n${stateText}`;
+  return `${first ? '' : 'New task in the same session.\n'}TASK: ${task}\n${modeLine}\nTime: ${new Date().toString().slice(0, 24)}\n\n${files ? files + '\n\n' : ''}${stateText}`;
 }
 
 export const COMPACT_PROMPT = 'The conversation is getting long. Summarize for yourself, in at most 400 words, everything needed to continue the task: the task, what is done, collected data/results so far (keep exact values), current plan and next steps, pitfalls found. Reply with the summary only, no tool calls.';
