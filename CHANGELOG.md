@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-18
 
+- **Short answers, reports as documents.** The side panel keeps the answer to one to three lines and folds the agent's in-between text to two. A long answer or a report opens as a document in a tab: rendered Markdown with tables and links, editing with a live preview, download as Word (.docx), PDF, Markdown, HTML or text.
+- **What next.** A finished task offers one or two follow-ups as buttons.
+- **Files in chat.** Attach with the paperclip, drag and drop or paste. Read in the browser, nothing is uploaded anywhere: text and code in any encoding, Word, Excel, PowerPoint, OpenDocument, EPUB, RTF, HTML, PDF (scanned pages go to vision models as images), old .doc, images. Big files are read in parts. The agent can also put an attached file into a site's upload field, upload button or drop zone (Balanced asks first).
+- **Skills.** Saved instructions the agent loads when they fit the task or the site; type `/` to pick one. *Human-Type* writes like a person typing (plain punctuation, no AI phrases, any language; long dashes, quotes, colons and semicolons are also replaced in what it types). *Skill creator* turns a page, a file or your words into a new skill, for example a forum's rules that load by themselves on that forum. A new skill is saved only after you confirm it, also in Autopilot. Settings → Skills to view, edit or switch them off.
+- **Chat log.** Settings → Chat log saves the whole chat to a file (what you saw, the documents, the raw conversation with the model, settings) with keys removed, for bug reports.
+- **Search engines as checkboxes:** Google, Bing, DuckDuckGo, Yandex, Brave, Startpage, Ecosia, Qwant, Mojeek, Yahoo, Baidu, Google Scholar, plus your own.
+- **Lighter.** A shorter system prompt and one-line tool descriptions (the fixed part is about a quarter smaller than before, with four more tools); rarely used settings are folded away.
 - **Page dialogs answered in Chrome's own window:** Chrome shows a site's `confirm()` / "Leave page?" dialog itself as well as the agent's card. If you answer it there, the card now closes ("Answered in the page's dialog") and the agent is told what you actually pressed; before, the card stayed open and the agent could be told "OK" for a dialog you had cancelled.
 
 ## 1.0.2 — 2026-12-17

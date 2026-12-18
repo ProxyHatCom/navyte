@@ -51,3 +51,10 @@ test('humanize: plain punctuation in typed prose; links, e-mails, code and times
   assert.equal(humanize('— Привет!\n• one\n• two'), '- Привет!\n- one\n- two');
   assert.equal(humanize('run `a:b; c` now'), 'run `a:b; c` now');
 });
+
+test('skills: site skills that do not fit are named so the model can load them', () => {
+  const big = (n) => ({ id: n, name: n, description: 'd', sites: ['x.com'], body: 'b'.repeat(7000) });
+  const r = skillsBlock(allSkills([big('one'), big('two'), big('three')]), { host: 'x.com' });
+  assert.deepEqual(r.loaded.map((s) => s.name), ['one', 'two']);
+  assert.match(r.text, /not shown to save space — load with skill: three\.$/);
+});

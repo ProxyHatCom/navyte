@@ -15,7 +15,10 @@ Side-panel AI agent that drives the user's real Chrome tabs with any model (Deep
 - `src/agent/browser.js` — CDP via `chrome.debugger` (trusted mouse/keyboard, screenshots, `Runtime.evaluate` for `run_js`) + injection of the content script.
 - `src/content/page.js` — injected into the page (isolated world): DOM snapshot with stable `data-dsa` ids, hit-testing, `inspect*` for safety checks, card-number masking, overlay (cursor, aurora frame, set-of-marks). Guarded by `window.__dsa.v` (now 4) — bump `v` in page.js **and** browser.js when changing its API.
 - `src/agent/prompt.js` — system prompt + tool schemas. **Keep them static** (no dates/ids): they are the cached prefix.
-- `src/agent/diff.js` — page state → text, then line diffs. `src/agent/research.js` — multi-engine search and parallel reading in background tabs.
+- `src/agent/diff.js` — page state → text, then line diffs. `src/agent/research.js` — engine catalog (`ENGINES`, ticked in settings: `engineIds` + `customEngines`), multi-engine search and parallel reading in background tabs.
+- `src/agent/attach.js` — attached files → the task's ATTACHED FILES block (small text inline, big via `read_file`, images as parts) and `read_file`. `upload_file` lives in loop.js + `browser.uploadFiles` (file input, else a click with the system file dialog intercepted, else a drop).
+- `src/agent/skills.js` — built-in skills (human-type, skill-creator), the task's SKILLS list, site/forced bodies, `humanize()` for typed prose. `save_skill` always asks the user (also in Autopilot).
+- `src/panel/answer.js` (short answer vs document), `markdown.js` (one parser → HTML / text / `docx.js`), `zip.js`, `store.js` (IndexedDB `navyte`: `docs`, `files`, by chat id), `doc.html|js|css` (document tab: view, edit, export), `files.js` (file readers; PDF via `src/vendor/pdfjs`, Apache-2.0 — don't edit vendored files).
 
 ## Token-economy invariants (do not break)
 - Messages are append-only (except image pruning in batches and compaction) so prefix caches hit; provider conversion in `llm.js` must stay deterministic.
@@ -25,7 +28,7 @@ Side-panel AI agent that drives the user's real Chrome tabs with any model (Deep
 
 ## Commands
 - Unit tests: `node --test test/unit/*.test.js` (or `npm test`).
-- E2E: `node test/e2e/run.mjs [form bulk vision human stop research tabs safety secrets dialog dialogPage]` (default set, DeepSeek key, ~$0.005) and `openai openrouter ollama` (keys from env or `~/.config/openai/openai-api.env`, `~/.config/openrouter.key`; Ollama at localhost:11434, model `OLLAMA_MODEL` (default `qwen3-vl:2b-instruct`; thinking builds ignore "thinking off" and take minutes on CPU), short answer by default, `OLLAMA_FULL=1` for the form task). Loads the unpacked extension in Playwright's Chromium (`~/.cache/ms-playwright/chromium-*`; Google Chrome ≥137 ignores `--load-extension`). Never print keys. `playwright-core` is a devDependency (`npm i` via nvm node). The site page has a `dialog` listener: without one Playwright dismisses every `confirm()` itself before the extension can ask.
+- E2E: `node test/e2e/run.mjs [form bulk vision human stop research tabs safety secrets dialog dialogPage report files skills]` (default set, DeepSeek key, ~$0.02) and `openai openrouter ollama` (keys from env or `~/.config/openai/openai-api.env`, `~/.config/openrouter.key`; Ollama at localhost:11434, model `OLLAMA_MODEL` (default `qwen3-vl:2b-instruct`; thinking builds ignore "thinking off" and take minutes on CPU), short answer by default, `OLLAMA_FULL=1` for the form task). Loads the unpacked extension in Playwright's Chromium (`~/.cache/ms-playwright/chromium-*`; Google Chrome ≥137 ignores `--load-extension`). Never print keys. `playwright-core` is a devDependency (`npm i` via nvm node). The site page has a `dialog` listener: without one Playwright dismisses every `confirm()` itself before the extension can ask.
 - Screenshots of the panel (light/dark): `node test/e2e/shots.mjs <outDir> [--run]`.
 - Package: `npm run zip` → `dist/navyte-<version>.zip`. Release: push tag `v<manifest version>` → GitHub Actions builds the zip and creates the release from CHANGELOG.
 

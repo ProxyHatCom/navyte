@@ -26,18 +26,40 @@ function maskSplitCards(s) {
 
 // run_js output: card numbers masked (also split by markup), and the current values of password /
 // card / CVC fields cut out (also as they look inside JSON strings)
+const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const b64 = (t) => { try { return btoa(String.fromCharCode(...new TextEncoder().encode(t))); } catch { return ''; } };
+const hex = (t) => [...new TextEncoder().encode(t)].map((x) => x.toString(16).padStart(2, '0')).join('');
+// a secret value in the common shapes a script can wrap it in: char codes (decimal / hex), characters
+// split by separators, reversed, base64, hex. Still best effort: a script is code.
+function encodedForms(v) {
+  const chars = [...v];
+  const codes = chars.map((c) => c.codePointAt(0));
+  const sep = '[^A-Za-z0-9]{1,8}';
+  const res = [
+    `(?<![\\d.])${codes.join(sep)}(?![\\d.])`,
+    `(?<![0-9a-fA-F])(?:0x)?${codes.map((c) => c.toString(16)).join(`${sep}(?:0x)?`)}(?![0-9a-fA-F])`,
+    `(?<!\\d)${chars.map(reEsc).join(sep)}(?!\\d)`,
+    `(?<!\\d)${[...chars].reverse().map(reEsc).join(`(?:${sep})?`)}(?!\\d)`,
+  ];
+  for (const enc of [b64(v), b64(v).replace(/=+$/, ''), hex(v)]) if (enc.length >= 4) res.push(reEsc(enc));
+  return res.map((r) => new RegExp(r, 'gi'));
+}
+
 export function redactSecrets(s, secrets = []) {
   let out = maskSplitCards(maskCards(s));
   const forms = new Set();
+  const values = [];
   for (const v of secrets) {
     if (typeof v !== 'string' || v.length < 3) continue;
     forms.add(v);
     forms.add(JSON.stringify(v).slice(1, -1));
+    values.push(v);
   }
   for (const v of [...forms].sort((a, b) => b.length - a.length)) {
     // a CVC "123" must not eat the digits of "Order 1234"
     out = /^\d+$/.test(v) ? out.replace(new RegExp(`(?<!\\d)${v}(?!\\d)`, 'g'), '••••') : out.split(v).join('••••');
   }
+  for (const v of values) for (const re of encodedForms(v)) out = out.replace(re, '••••');
   return out;
 }
 

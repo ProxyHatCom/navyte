@@ -22,6 +22,8 @@ Navyte lives in Chrome's side panel. Tell it what to do — *"archive all 500 me
 - **Fast at scale.** Repetitive work runs as one script inside the page: 500 actions in ~10 seconds for $0.0007, not 500 model calls.
 - **Or human-like.** *Human* mode moves a visible cursor, types letter by letter and scrolls like a person.
 - **Research mode.** Searches several engines at once in background tabs, reads up to six sources in parallel and answers with links.
+- **Short answers, full reports.** One to three lines in the panel; anything longer opens as a document you can edit and download as Word, PDF or Markdown.
+- **Files and skills.** Give it a Word, Excel, PDF or any text file; it reads them and can upload them to a site. Skills are saved instructions, like a forum's rules or *Human-Type* (text that reads as typed by a person).
 - **Any model, including local.** Bring your own key, or run a model on your machine — nothing leaves it.
 - **Safe by default.** Payments, deletions, sending and password fields need your OK. Card numbers are masked before the model sees the page. Block sites you never want touched.
 
@@ -72,12 +74,15 @@ The agent needs a model with **tool calling**. For screenshots (canvas, images, 
 |---|---|
 | **Fast** | Instant clicks and typing; bulk work becomes one script that loops over the page. |
 | **Human** | A visible cursor glides to each element, text is typed letter by letter. |
-| **Research** | `search` queries several engines at once (Google, Bing, DuckDuckGo, Yandex — editable), `read_urls` reads pages in parallel in background tabs. |
+| **Research** | `search` queries several engines at once (tick them in Settings: Google, Bing, DuckDuckGo, Yandex, Brave and more, or add your own), `read_urls` reads pages in parallel in background tabs. |
 
 - **Thinking** — off / light / deep / max. Deeper thinking costs more tokens and helps with hard tasks.
 - **Follow** (the eye) — on: the tab the agent works in comes to the front. Off: it works in background tabs and stays out of your way.
 - **Steer while it works** — type a hint during a run; the agent picks it up at the next step.
-- **Chats** — every chat is saved. Open it from History, continue it (the agent remembers the context), export to Markdown or text, or copy it.
+- **Chats** — every chat is saved. Open it from History, continue it (the agent remembers the context), export to Markdown or text, or copy it. Settings → Chat log saves everything, the raw model conversation included, for a bug report (keys removed).
+- **Answers** — short in the panel. A long answer or a report becomes a document: it opens in a tab, renders tables and links, can be edited and downloaded as `.docx`, PDF, Markdown, HTML or text. After a task, one or two buttons suggest what to do next.
+- **Files** — attach with the paperclip, drag and drop or paste. Text and code in any encoding, Word, Excel, PowerPoint, OpenDocument, EPUB, RTF, HTML, PDF (scans go to vision models as images), old `.doc`, images. Everything is read in the browser. The agent reads big files in parts and can put a file into a site's upload field (*Balanced* asks first).
+- **Skills** — saved instructions. The task lists their names; the agent loads one when it fits, a skill for a site loads by itself there, and `/name` in a message forces one. Built in: *Human-Type* (writes like a person typing, in any language: plain punctuation, no typical AI phrases) and *Skill creator* (ask *"remember the rules of this forum"*). A new skill is saved only after you confirm it, also in *Autopilot*: a page must not be able to plant instructions.
 - The page goes to the model as a compact list of elements with ids (`[12]button "Save"`), then only as changes. Long chats are compacted automatically.
 
 ## Safety
@@ -90,13 +95,14 @@ The page is untrusted: a website or an email can try to give the agent orders (*
 - **Page dialogs.** An "Are you sure?" pop-up from the site waits for your answer too; plain alerts are closed by the agent.
 - **Card numbers** in page text and card fields are masked (`•••• 1111`) before anything reaches the model; password and CVV values are never sent. In screenshots, card fields are drawn as dots, card numbers in the text are covered, and the card frames of payment providers (Stripe, Adyen, PayPal…) are covered whole. Results of scripts the agent runs (`run_js`) are cleaned the same way and the values of password, card and CVV fields are cut out of them — best effort, since a script is code; *Strict* asks before every script.
 - **Budget.** A $ limit per task — the agent asks before spending more.
+- **Skills and uploads.** Saving a skill always asks you, in every mode. Uploading one of your files to a site asks in *Balanced* and *Strict*.
 - The agent can only work while the panel is open, and **Esc** stops it at once, mid-action.
 
 No tool is perfectly safe against prompt injection. Keep *Balanced* or *Strict* on sites with money or private data, and use the block list.
 
 ## Privacy
 
-There are no Navyte servers. Page content, screenshots and your messages go only to the model provider you choose. Keys, settings and chat history stay in `chrome.storage` in your browser. The only other request is the public OpenRouter price list (`openrouter.ai/api/v1/models`), fetched to show $ for cloud models without a built-in price. See [PRIVACY.md](PRIVACY.md).
+There are no Navyte servers. Page content, screenshots, your messages and the text of files you attach go only to the model provider you choose. Keys, settings and chat history stay in `chrome.storage` in your browser; documents and attached files stay in the extension's IndexedDB. The only other request is the public OpenRouter price list (`openrouter.ai/api/v1/models`), fetched to show $ for cloud models without a built-in price. See [PRIVACY.md](PRIVACY.md).
 
 ## Permissions
 
@@ -143,10 +149,10 @@ node test/e2e/run.mjs openai openrouter ollama   # other providers (keys from en
 npm run zip                       # dist/navyte-<version>.zip
 ```
 
-`src/agent/` — the agent loop, providers (`llm.js`, `openai.js`, `anthropic.js`, `providers.js`), costs, safety rules (`guard.js`), Chrome DevTools Protocol input (`browser.js`), research. `src/content/page.js` — injected into the page: element list, hit-testing, the cursor and the frame. `src/panel/` — the UI. See [AGENTS.md](AGENTS.md) for the invariants that keep it cheap.
+`src/agent/` — the agent loop, providers (`llm.js`, `openai.js`, `anthropic.js`, `providers.js`), costs, safety rules (`guard.js`), Chrome DevTools Protocol input (`browser.js`), research, attachments (`attach.js`), skills (`skills.js`). `src/content/page.js` — injected into the page: element list, hit-testing, the cursor and the frame. `src/panel/` — the UI, the document page (`doc.html`), file readers (`files.js`), Markdown and Word export. See [AGENTS.md](AGENTS.md) for the invariants that keep it cheap.
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE). Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT); they are trademarks of their owners and only name the provider.
+[MIT](LICENSE). PDF reading uses [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0, `src/vendor/pdfjs`). Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT); they are trademarks of their owners and only name the provider.

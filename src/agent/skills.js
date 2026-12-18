@@ -77,8 +77,10 @@ export function skillsBlock(skills, { host = '', forced = [] } = {}) {
   for (const s of on.slice(0, LIMITS.listed)) lines.push(`- ${s.name}${s.sites?.length ? ` [${s.sites.join(', ')}]` : ''}: ${s.description}`);
   const loaded = [];
   let budget = LIMITS.inlineTotal;
+  const skipped = [];
   const inline = (s, why) => {
-    if (loaded.includes(s) || budget <= 0) return;
+    if (loaded.includes(s)) return;
+    if (budget <= 0) { skipped.push(s); return; }
     const body = s.body.length > Math.min(LIMITS.inline, budget) ? s.body.slice(0, Math.min(LIMITS.inline, budget)) + '\n…(cut; skill loads it whole)' : s.body;
     lines.push('', `SKILL ${s.name} (${why}):`, body);
     budget -= body.length;
@@ -86,6 +88,7 @@ export function skillsBlock(skills, { host = '', forced = [] } = {}) {
   };
   for (const s of forced) inline(s, 'the user asked for it — follow it');
   for (const s of forSite(on, host)) inline(s, `for ${host} — follow it here`);
+  if (skipped.length) lines.push('', `Also for this task or ${host || 'this site'}, not shown to save space — load with skill: ${skipped.map((s) => s.name).join(', ')}.`);
   return { text: lines.join('\n'), loaded };
 }
 

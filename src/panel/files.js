@@ -389,7 +389,8 @@ async function readPdf(u8, { scans = true } = {}) {
   await task.destroy();
   const scanned = blank.length ? `, ${blank.length} page(s) without text (scans)` : '';
   // only scans: no text at all (the page images are the content)
-  return { kind: 'text', text: blank.length === parts.length ? '' : parts.join('\n\n'), info: `PDF, ${pages} page${pages === 1 ? '' : 's'}${scanned}`, pages, images };
+  const anyText = parts.some((p) => p.replace(/^--- page \d+ ---\n?/, '').trim());
+  return { kind: 'text', text: anyText ? parts.join('\n\n') : '', info: `PDF, ${pages} page${pages === 1 ? '' : 's'}${scanned}`, pages, images };
 }
 
 // ---- images --------------------------------------------------------------------------------

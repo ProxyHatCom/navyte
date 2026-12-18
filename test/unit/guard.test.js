@@ -64,3 +64,14 @@ test('guard: run_js results lose card numbers and secret field values', () => {
   // a short numeric secret only as a whole number
   assert.equal(redactSecrets('Order 1234, code 123, 2028-01-05', ['123']), 'Order 1234, code ••••, 2028-01-05');
 });
+
+test('redactSecrets: secret values wrapped in char codes, split, reversed, base64 or hex are cut too', () => {
+  const sec = ['4532447005588316', '582', 'k7Zq-plover-91'];
+  const codes = (t) => [...t].map((c) => c.codePointAt(0));
+  const out = redactSecrets(JSON.stringify({
+    a: codes('4532447005588316'), b: codes('k7Zq-plover-91'), c: [...'4532447005588316'], d: [...'k7Zq-plover-91'].reverse().join(''),
+    e: btoa('k7Zq-plover-91'), f: Buffer.from('k7Zq-plover-91').toString('hex'), g: codes('582').map((x) => '0x' + x.toString(16)),
+  }), sec);
+  for (const leak of ['4532', '52,53,51', 'k7Zq', '19-revolp', 'azdaWi1wbG92ZXItOTE', '6b375a71', '0x35']) assert.ok(!out.includes(leak), leak + ' in ' + out);
+  assert.equal(redactSecrets('id 12854, total 1582, year 2026', sec), 'id 12854, total 1582, year 2026');
+});

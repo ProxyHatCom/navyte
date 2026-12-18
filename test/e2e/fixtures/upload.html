@@ -6,17 +6,24 @@
 <div class="w"><h2>Price list</h2><p>CSV with the current prices.</p><button type="button" id="pickCsv">Choose price list</button></div>
 <div class="w"><h2>Company logo</h2><button type="button" id="pickLogo">Choose logo</button></div>
 <div id="zone">…or drop files here</div>
+<form class="w" onsubmit="return false"><label>Signed contract <input type="file" id="contract"></label></form>
 <p id="out">No file uploaded yet.</p>
+<ol id="log"></ol>
 <!-- the real inputs live outside the widgets (as many upload libraries do): clicking a button opens the file dialog -->
 <input type="file" id="csv" accept=".csv,text/csv" style="display:none">
 <input type="file" id="logo" accept="image/*" style="display:none">
 <script>
   const out = document.getElementById('out');
-  const show = async (f, how) => { const t = await f.text(); out.textContent = `Uploaded ${f.name}: ${f.size} bytes, ${t.trim().split('\n').length} lines (${how})`; };
+  const show = async (f, how) => {
+    const t = await f.text();
+    out.textContent = `Uploaded ${f.name}: ${f.size} bytes, ${t.trim().split('\n').length} lines (${how})`;
+    const li = document.createElement('li'); li.textContent = `${f.name} → ${how}`; document.getElementById('log').appendChild(li);
+  };
   document.getElementById('pickCsv').onclick = () => document.getElementById('csv').click();
   document.getElementById('pickLogo').onclick = () => document.getElementById('logo').click();
   document.getElementById('csv').addEventListener('change', (e) => e.target.files[0] && show(e.target.files[0], 'price list field'));
   document.getElementById('logo').addEventListener('change', (e) => e.target.files[0] && show(e.target.files[0], 'logo field'));
+  document.getElementById('contract').addEventListener('change', (e) => e.target.files[0] && show(e.target.files[0], 'contract field'));
   const zone = document.getElementById('zone');
   zone.addEventListener('dragover', (e) => e.preventDefault());
   zone.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) show(f, 'drop zone'); });

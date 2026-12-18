@@ -731,7 +731,7 @@ async function takeFiles() {
 const filesLog = (files) => (files?.length ? { files: files.map((f) => ({ id: f.id, name: f.name, size: f.size })) } : {});
 const filesHtml = (files) => (files?.length ? `<div class="msg-files">${files.map((f) => `<span class="msg-file">${icon('paperclip')}${esc(f.name)}</span>`).join('')}</div>` : '');
 // a message that can only be text (answer, steering): the files as a note, images via read_file
-const withFiles = (text, files) => (files?.length ? `${text || t('attTask')}\n\n${filesBlock(files, { vision: settings.llm?.vision !== false, images: false }).text}` : text);
+const withFiles = (text, files) => (files?.length ? `${text || '(files for the task)'}\n\n${filesBlock(files, { vision: settings.llm?.vision !== false, images: false }).text}` : text);
 
 attBox.addEventListener('click', (e) => {
   const b = e.target.closest('.att-x');
@@ -805,7 +805,7 @@ async function submit() {
   const tabId = await targetTabId();
   if (!tabId) return;
   const slash = parseSlash(text, skills());
-  const task = (slash ? slash.rest : text) || t('attTask');
+  const task = (slash ? slash.rest : text) || (atts.length ? t('attTask') : text);
   input.value = ''; autosize();
   closeFloats();
   $$('.answer .next').forEach((n) => n.remove());
@@ -826,7 +826,7 @@ async function submit() {
 
 // events of an agent that was abandoned (see stopAndWait) are dropped: it must not touch the new chat
 function makeAgent() {
-  const a = new Agent({ settings, t, emit: (type, d) => { if (a === agent) wrapEmit(type, d); }, files: { get: (id) => store.get('files', id) } });
+  const a = new Agent({ settings, t, emit: (type, d) => { if (a === agent) wrapEmit(type, d); }, files: { get: async (id) => { const f = await store.get('files', id); return f && f.sid === (sess?.id || '') ? f : null; } } });
   return a;
 }
 function wrapEmit(type, d) {
@@ -837,7 +837,7 @@ function wrapEmit(type, d) {
 
 sendBtn.onclick = () => {
   // while running the button is "stop"; typed text is sent only as an answer to ask_user (Enter steers)
-  if (agent?.running && !(agent.pendingAsk && input.value.trim())) agent.stop();
+  if (agent?.running && !(agent.pendingAsk && (input.value.trim() || atts.length))) agent.stop();
   else submit();
 };
 input.addEventListener('keydown', (e) => {

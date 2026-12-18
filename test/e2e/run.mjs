@@ -305,6 +305,19 @@ CASES.skills = {
     return /^(REVIEW|ОТЗЫВ)/.test(post) && post.length <= 400 && /Zorblax Air 13/.test(post) && !/[—–“”«»„;…]/.test(post) && !/[^\d\s]:\s/.test(post);
   },
 };
+// the other two ways to hand over a file: a visible file field (set directly) and a drop zone
+CASES.upload = {
+  url: '/upload.html', mode: 'fast', effort: 'low', settings: { safety: 'auto' },
+  attach: () => [
+    { name: 'contract.txt', mimeType: 'text/plain', buffer: Buffer.from('Contract 77/2026\nSigned.\n') },
+    { name: 'photos.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') },
+  ],
+  task: 'Положи contract.txt в поле «Signed contract», а photos.csv перетащи в зону «drop files here».',
+  check: async (page, panel, env) => {
+    env.note.log = await page.$$eval('#log li', (l) => l.map((x) => x.textContent));
+    return env.note.log.includes('contract.txt → contract field') && env.note.log.includes('photos.csv → drop zone');
+  },
+};
 // other providers, each with its own key; skipped when the key is missing
 const profileCase = (id, profile) => ({
   url: '/form.html', mode: 'fast', effort: 'off', timeout: id === 'ollama' ? 900000 : 240000,
@@ -324,7 +337,7 @@ if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
   task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
   check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
 });
-const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report', 'files', 'skills'];
+const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report', 'files', 'upload', 'skills'];
 
 const only = process.argv.slice(2);
 const names = only.length ? only : DEFAULT_CASES;

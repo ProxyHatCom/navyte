@@ -50,38 +50,38 @@ export function jpegSize(b64) {
   return null;
 }
 
-// ---- upload_file: run inside the page (self-contained: serialized by executeScript / CDP) ----------
-// files: [{name, type, lastModified, b64}] → File objects in a DataTransfer
-function setInputFiles(input, files) {
-  const dt = new DataTransfer();
-  for (const f of files) {
-    const bin = atob(f.b64);
-    const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    dt.items.add(new File([u8], f.name, { type: f.type || '', lastModified: f.lastModified || Date.now() }));
-  }
-  if (input) {
+// ---- upload_file: runs inside the page. Self-contained: executeScript / CDP serialize only this function.
+// files: [{name, type, lastModified, b64}]. mode 'input': the file input of element [data-dsa=id] (itself,
+// inside it, its label, its form, the only one on the page) or `target` (the input a file dialog was for);
+// mode 'drop': a drop of the files on the element.
+function placeFiles(id, files, mode, target) {
+  const transfer = () => {
+    const dt = new DataTransfer();
+    for (const f of files) {
+      const bin = atob(f.b64);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      dt.items.add(new File([u8], f.name, { type: f.type || '', lastModified: f.lastModified || Date.now() }));
+    }
+    return dt;
+  };
+  const fill = (input) => {
     if (!input.multiple && files.length > 1) return { error: 'this field takes one file; upload them one by one' };
     if (input.disabled) return { error: 'the file field is disabled' };
-    input.files = dt.files;
+    input.files = transfer().files;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    return { via: 'input', accept: input.accept || '' };
-  }
-  return dt;
-}
-// element [data-dsa=id] → its file input (itself, inside, its label, its form, the only one on the page);
-// drop=true: dispatch a drop of the files on the element instead
-function placeFiles(id, files, drop) {
+    return { via: target ? 'chooser' : 'input', accept: input.accept || '', field: input.name || input.id || input.getAttribute('aria-label') || input.labels?.[0]?.textContent.trim().slice(0, 40) || '' };
+  };
+  if (target) return fill(target);
   const el = document.querySelector(`[data-dsa="${id}"]`);
   if (!el) return { error: `[${id}] is not on the page any more — read the state again` };
-  const one = (root) => root?.querySelector?.('input[type=file]');
-  if (drop) {
-    const dt = setInputFiles(null, files);
-    const opts = { bubbles: true, cancelable: true, composed: true, dataTransfer: dt };
+  if (mode === 'drop') {
+    const opts = { bubbles: true, cancelable: true, composed: true, dataTransfer: transfer() };
     for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, opts));
     return { via: 'drop' };
   }
+  const one = (root) => root?.querySelector?.('input[type=file]');
   let input = el.matches('input[type=file]') ? el : one(el);
   if (!input) {
     const label = el.closest('label');
@@ -89,9 +89,7 @@ function placeFiles(id, files, drop) {
   }
   if (!input && el.htmlFor) { const c = document.getElementById(el.htmlFor); if (c?.type === 'file') input = c; }
   if (!input) { const all = el.closest('form') ? el.closest('form').querySelectorAll('input[type=file]') : []; if (all.length === 1) input = all[0]; }
-  if (!input) { const all = document.querySelectorAll('input[type=file]'); if (all.length === 1) input = all[0]; }
-  if (!input) return { none: true };
-  return setInputFiles(input, files);
+  return input ? fill(input) : { none: true };
 }
 
 export class Browser {
@@ -192,37 +190,42 @@ export class Browser {
 
   // upload_file: files → the file input of element `id`; failing that, click it with the system
   // file dialog intercepted and fill the input it opened; failing that, drop the files on it
-  async uploadFiles(id, files, click) {
-    const inPage = async (drop) => {
-      const [r] = await chrome.scripting.executeScript({ target: { tabId: this.tabId }, func: placeFiles, args: [id, files, drop], injectImmediately: true });
-      const v = r?.result || {};
+  // check() runs before every step that hands the files to the page: it throws if the run was stopped
+  // or the tab is no longer the page the user approved
+  async uploadFiles(id, files, click, check = async () => {}) {
+    const inPage = async (mode) => {
+      await check();
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: this.tabId }, func: placeFiles, args: [id, files, mode, null], injectImmediately: true });
+      const v = r?.result;
+      if (!v) throw new Error('could not reach the page to put the file in');
       if (v.error) throw new Error(v.error);
       return v;
     };
-    const direct = await inPage(false);
+    const direct = await inPage('input');
     if (direct.via) return direct;
     await this.ensureAttached();
-    const opened = new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(null), 2500);
-      this.onFileChooser = (p, tabId) => { if (tabId === this.tabId) { clearTimeout(timer); resolve(p); } };
-    });
+    let chooser = null, wake = null;
+    this.onFileChooser = (p, tabId) => { if (tabId === this.tabId) { chooser = p; wake?.(); } };
     await this.cdp('Page.setInterceptFileChooserDialog', { enabled: true });
     try {
+      await check();
       await click();
-      const p = await opened;
+      if (!chooser) await new Promise((resolve) => { wake = resolve; setTimeout(resolve, 2500); });
+      const p = chooser;
       if (p?.backendNodeId) {
+        await check();
         const { object } = await this.cdp('DOM.resolveNode', { backendNodeId: p.backendNodeId });
-        const fn = `function (files) { ${setInputFiles.toString()}; return setInputFiles(this, files); }`;
+        const fn = `function (files) { return (${placeFiles.toString()})(null, files, 'input', this); }`;
         const out = await this.cdp('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: fn, arguments: [{ value: files }], returnByValue: true });
         const v = out?.result?.value || {};
         if (v.error) throw new Error(v.error);
-        return { via: 'chooser', accept: v.accept || '' };
+        return { via: 'chooser', accept: v.accept || '', field: v.field || '' };
       }
     } finally {
       this.onFileChooser = null;
       await this.cdp('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
     }
-    return inPage(true);
+    return inPage('drop');
   }
 
   // Call window.__dsa[fn](...args) in the page; injects the script if needed.

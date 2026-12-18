@@ -271,11 +271,11 @@ export class Agent {
       const host = hostOf((await this.browser.tab().catch(() => null))?.url || '');
       const sk = skillsBlock(this.skills, { host, forced });
       this.skillHost = host;
-      this.skillNoted = new Set([...sk.loaded, ...forSite(this.skills, host)].map((s) => s.name));
+      this.skillNoted = new Set([...sk.loaded, ...forSite(this.skills, host)].map((s) => s.name)); // the block names site skills it could not inline
       this.humanType = sk.loaded.some((s) => s.filter === 'human');
       const stateText = await this.observe({ forceFull: true }).catch((e) => `PAGE STATE: unavailable (${e.message})`);
       if (first) this.messages.push({ role: 'system', content: SYSTEM_PROMPT });
-      const att = filesBlock(files, { vision: this.llm.vision !== false });
+      const att = filesBlock(files, { vision: this.llm.vision !== false, detail: this.settings.visionDetail || 'low' });
       const text = taskMessage({ task, mode: this.settings.mode, stateText, first, extra: [sk.text, att.text].filter(Boolean).join('\n\n') });
       this.messages.push({ role: 'user', content: att.images.length ? [{ type: 'text', text }, ...att.images] : text });
       this.task = task;
@@ -520,7 +520,7 @@ export class Agent {
         this.emit('status', { text: this.t('searching', { engines: engines.map((e) => e.name).join(', ') }) });
         return truncate(await searchAll(String(args.query || '').trim(), engines, { windowId: cur.windowId, isStopped: () => this.stopped }), 9000);
       }
-      case 'read_file': return readFile(await this.file(args.file), args, { vision: this.llm.vision !== false });
+      case 'read_file': return readFile(await this.file(args.file), args, { vision: this.llm.vision !== false, detail: this.settings.visionDetail || 'low' });
       case 'upload_file': return this.toolUpload(args);
       case 'skill': {
         const s = findSkill(this.skills, args.name);
@@ -644,7 +644,12 @@ export class Agent {
       case 'type': {
         if (a.text == null) throw new Error('type needs text');
         const raw = String(a.text);
-        const typed = this.humanType && raw.trim().split(/\s+/).length >= 3 ? humanize(raw) : raw;
+        let typed = raw;
+        if (this.humanType && a.id != null && raw.trim().split(/\s+/).length >= 3) {
+          const fi = await b.page('focusInfo', a.id).catch(() => null);
+          const prose = fi && !fi.error && !fi.secret && (fi.tag === 'textarea' || fi.editable || (fi.tag === 'input' && fi.type === 'text'));
+          if (prose) typed = humanize(raw);
+        }
         if (a.id != null) {
           const p = await this.point(a);
           await b.clickAt(p.x, p.y, { human, speed });
@@ -848,12 +853,19 @@ export class Agent {
     const err = this.siteError(tab.url, true);
     if (err) return err;
     const names = recs.map((r) => r.name).join(', ');
-    if (!(await this.confirm('upload', hostOf(tab.url), names))) throw new Error(`the user declined uploading ${names} — do not retry; ask_user or continue without it`);
+    const host = hostOf(tab.url);
+    if (!(await this.confirm('upload', host, names))) throw new Error(`the user declined uploading ${names} — do not retry; ask_user or continue without it`);
     const payload = await Promise.all(recs.map(async (r) => ({ name: r.name, type: r.type || r.blob.type || '', lastModified: r.lastModified || Date.now(), b64: await b64(r.blob) })));
-    const res = await this.browser.uploadFiles(Number(id), payload, async () => { const pt = await this.point({ id: Number(id) }); await this.browser.clickAt(pt.x, pt.y, { human: this.human }); });
+    // the run may have been stopped, or the tab may have moved on, while the user decided or the files were read
+    const check = async () => {
+      this.checkStop();
+      const now = await this.browser.tab();
+      if (hostOf(now.url) !== host || this.siteError(now.url, true)) throw new Error(`the page changed to ${hostOf(now.url) || now.url} before the upload — check it and try again`);
+    };
+    const res = await this.browser.uploadFiles(Number(id), payload, async () => { const pt = await this.point({ id: Number(id) }); await this.browser.clickAt(pt.x, pt.y, { human: this.human }); }, check);
     this.lastState = null;
     await this.browser.settle({ human: this.human }).catch(() => {});
-    const how = res.via === 'drop' ? 'dropped onto the element' : res.via === 'chooser' ? 'put into the file dialog it opened' : 'put into the file field';
+    const how = res.via === 'drop' ? 'dropped onto the element (no file field found there)' : `put into the file field${res.field ? ` "${res.field}"` : ''}${res.via === 'chooser' ? ' that its file dialog was for' : ''}`;
     return `${names} ${how}${res.accept ? ` (the field accepts: ${res.accept})` : ''}. Check the page for the result.\n\n${await this.observe()}`;
   }
 
