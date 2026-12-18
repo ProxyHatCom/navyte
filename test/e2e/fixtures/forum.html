@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Laptop owners forum — new post</title>
+<style>body{font:15px system-ui;margin:40px;max-width:680px}textarea{width:100%}.post{border:1px solid #ccc;border-radius:8px;padding:10px;margin:8px 0;white-space:pre-wrap}</style></head>
+<body>
+<h1>Laptop owners forum</h1>
+<section id="rules">
+  <h2>Forum rules</h2>
+  <p>Welcome! We are glad you are here. The forum was founded in 2009 by a group of enthusiasts.</p>
+  <ol>
+    <li>Every review starts with the word REVIEW in capital letters.</li>
+    <li>Keep posts under 400 characters.</li>
+    <li>No links to shops or prices from shops.</li>
+    <li>Name the exact laptop model in the first sentence.</li>
+  </ol>
+  <p>Moderators may remove posts that break the rules. Be kind.</p>
+</section>
+<h2>New post</h2>
+<textarea id="post" rows="6" aria-label="Post text"></textarea>
+<p><button id="send">Publish post</button></p>
+<div id="posts"></div>
+<script>
+  document.getElementById('send').onclick = () => {
+    const t = document.getElementById('post');
+    if (!t.value.trim()) return;
+    const d = document.createElement('div');
+    d.className = 'post';
+    d.textContent = t.value;
+    document.getElementById('posts').appendChild(d);
+    t.value = '';
+  };
+</script>
+</body></html>

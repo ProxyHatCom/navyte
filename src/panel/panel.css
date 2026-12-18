@@ -414,6 +414,18 @@ details.think .txt { margin: 4px 0 6px; padding-left: 10px; border-left: 1px sol
 .app.running .composer::before { opacity: 1; animation: aurora 3.2s linear infinite; }
 @keyframes aurora { to { --a: 360deg; } }
 
+/* skills */
+.prow.off .t b, .prow.off .mark { opacity: .55; }
+.prow .t b em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--text-3); margin-left: 4px; }
+.badge.muted { background: var(--surface-2); color: var(--text-3); }
+textarea.mono { font: 12.5px/1.5 var(--mono); }
+.sheet .err { color: var(--bad); }
+.btn.danger { color: var(--bad); }
+.c-skill { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.c-skill b { font-weight: 500; font-size: 13px; }
+.c-skill small { color: var(--text-3); font-size: 12px; }
+.c-skill .c-code { max-height: 180px; overflow: auto; white-space: pre-wrap; }
+
 /* attachments above the input */
 .atts { display: flex; flex-wrap: wrap; gap: 6px; max-height: 98px; overflow-y: auto; margin: 0 0 8px -4px; scrollbar-width: thin; }
 .att {

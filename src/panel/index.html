@@ -59,6 +59,7 @@
 
 <div class="menu" id="modeMenu" role="menu" hidden></div>
 <div class="menu" id="effortMenu" role="menu" hidden></div>
+<div class="menu" id="slashMenu" role="menu" hidden></div>
 
 <!-- Settings -->
 <section class="sheet" id="settings" hidden aria-labelledby="setTitle">
@@ -82,6 +83,10 @@
       <label class="row col"><span data-i18n="onlySites"></span><textarea id="sOnly" rows="2" spellcheck="false"></textarea><small data-i18n="onlySitesHint"></small></label>
       <label class="row col"><span data-i18n="trustedSites"></span><textarea id="sTrusted" rows="2" spellcheck="false"></textarea><small data-i18n="trustedSitesHint"></small></label>
     </div>
+
+    <h3 data-i18n="sSkills"></h3>
+    <div class="group" id="skillList"></div>
+    <p class="hint below" data-i18n="skillsHint"></p>
 
     <h3 data-i18n="sAgent"></h3>
     <div class="group">
@@ -127,6 +132,24 @@
       <div class="row col"><span data-i18n="privacy"></span><small data-i18n="privacyText"></small></div>
     </div>
     <div class="foot"><button class="btn quiet" id="sReset" data-i18n="resetDefaults"></button></div>
+  </div>
+</section>
+
+<!-- Skill editor -->
+<section class="sheet" id="skillSheet" hidden aria-labelledby="kTitle">
+  <div class="sheet-bar glass"><button class="ib" data-close data-icon="chevronLeft" data-i18n-aria="back"></button><h2 id="kTitle"></h2><button class="btn small primary" id="kSave" data-i18n="save"></button></div>
+  <div class="sheet-body">
+    <p class="hint" id="kBuiltin" data-i18n="skillBuiltin" hidden></p>
+    <div class="group">
+      <div class="row"><span data-i18n="skillOn"></span>
+        <div class="seg sm" id="kOn" role="radiogroup"><button data-v="on" role="radio" data-i18n="vision_on"></button><button data-v="off" role="radio" data-i18n="vision_off"></button></div>
+      </div>
+      <label class="row col"><span data-i18n="skillName"></span><input id="kName" spellcheck="false" autocomplete="off" placeholder="forum-rules"><small data-i18n="skillNameHint"></small></label>
+      <label class="row col"><span data-i18n="skillDesc"></span><input id="kDesc" spellcheck="false" autocomplete="off"><small data-i18n="skillDescHint"></small></label>
+      <label class="row col"><span data-i18n="skillSites"></span><textarea id="kSites" rows="2" spellcheck="false" placeholder="forum.example.com"></textarea><small data-i18n="skillSitesHint"></small></label>
+      <label class="row col"><span data-i18n="skillBody"></span><textarea id="kBody" class="mono" rows="12" spellcheck="false"></textarea><small id="kErr" class="err" role="alert"></small></label>
+    </div>
+    <div class="foot"><button class="btn quiet danger" id="kDel" data-i18n="delete"></button></div>
   </div>
 </section>
 

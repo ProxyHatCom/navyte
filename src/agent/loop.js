@@ -7,6 +7,7 @@ import { SYSTEM_PROMPT, TOOLS, taskMessage, COMPACT_PROMPT } from './prompt.js';
 import { Browser, StopError } from './browser.js';
 import { searchAll, readUrls, pickEngines } from './research.js';
 import { filesBlock, readFile, size as fileSize } from './attach.js';
+import { skillsBlock, findSkill, forSite, normalizeSkill, humanize } from './skills.js';
 
 const b64 = (blob) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -55,6 +56,10 @@ export class Agent {
   constructor({ settings, emit, t, files }) {
     this.settings = settings;
     this.files = files || null; // attachments: {get(id)} → stored file record (IndexedDB in the panel)
+    this.skills = []; // set by the panel before each run (built-ins + the user's)
+    this.skillNoted = new Set();
+    this.skillHost = '';
+    this.humanType = false;
     this.emit = emit || (() => {});
     this.t = t || enT;
     this.allowed = new Set(); // "allow for this task" answers
@@ -116,15 +121,15 @@ export class Agent {
   resolveConfirm(ans) { const p = this.pendingConfirm; if (p) { this.pendingConfirm = null; this.confirmFor = null; p(ans); } }
 
   // ask the user before a risky step; true = go ahead. `about` tags the card (a page dialog)
-  async confirm(kind, host, label, about = null) {
+  async confirm(kind, host, label, about = null, detail = null) {
     const s = this.settings;
     const key = kind + '|' + host;
-    if (kind !== 'budget') {
+    if (kind !== 'budget' && kind !== 'skill') {
       if (s.safety === 'auto') return true;
       if (host && (s.trustedSites || []).includes(host)) return true;
       if (this.allowed.has(key)) return true;
     }
-    this.emit('confirm', { kind, host, label });
+    this.emit('confirm', { kind, host, label, ...(detail ? { detail } : {}) });
     const ans = await new Promise((r) => { this.pendingConfirm = r; this.confirmFor = about; });
     this.checkStop();
     if (ans === 'task') this.allowed.add(key);
@@ -213,6 +218,16 @@ export class Agent {
 
   checkStop() { if (this.stopped) throw new StopError(this.stopReason); }
 
+  // arriving on a site that has skills: tell the model once per skill and run
+  siteSkillNote(url) {
+    const host = hostOf(url);
+    if (!host || host === this.skillHost) return '';
+    this.skillHost = host;
+    const fresh = forSite(this.skills, host).filter((s) => !this.skillNoted.has(s.name));
+    fresh.forEach((s) => this.skillNoted.add(s.name));
+    return fresh.length ? `NOTE: ${host} has skill(s): ${fresh.map((s) => `${s.name} — ${s.description}`).join('; ')}. Load with skill before acting here.\n` : '';
+  }
+
   // ---- observation ---------------------------------------------------------
   async observe({ full = false, forceFull = false } = {}) {
     const tab = await this.browser.tab();
@@ -226,12 +241,13 @@ export class Agent {
     if (forceFull || full) out = { text: 'PAGE STATE:\n' + renderFull(s), full: true };
     else out = renderDiff(this.lastState, s);
     this.lastState = s;
+    const text = this.siteSkillNote(tab.url) + out.text;
     // after a script has run: a secret it put into the page (title, text) stays cut out
-    return this.secretsSeen?.size ? redactSecrets(out.text, [...this.secretsSeen]) : out.text;
+    return this.secretsSeen?.size ? redactSecrets(text, [...this.secretsSeen]) : text;
   }
 
   // ---- run -------------------------------------------------------------------
-  async run(task, tabId, { files = [] } = {}) {
+  async run(task, tabId, { files = [], forced = [] } = {}) {
     if (this.running) throw new Error('already running');
     this.running = true;
     this.stopped = false;
@@ -252,10 +268,15 @@ export class Agent {
       this.emit('status', { text: this.t('reading') });
       const first = this.messages.length === 0;
       this.lastState = null; // new task always starts from a full state
+      const host = hostOf((await this.browser.tab().catch(() => null))?.url || '');
+      const sk = skillsBlock(this.skills, { host, forced });
+      this.skillHost = host;
+      this.skillNoted = new Set([...sk.loaded, ...forSite(this.skills, host)].map((s) => s.name));
+      this.humanType = sk.loaded.some((s) => s.filter === 'human');
       const stateText = await this.observe({ forceFull: true }).catch((e) => `PAGE STATE: unavailable (${e.message})`);
       if (first) this.messages.push({ role: 'system', content: SYSTEM_PROMPT });
       const att = filesBlock(files, { vision: this.llm.vision !== false });
-      const text = taskMessage({ task, mode: this.settings.mode, stateText, first, files: att.text });
+      const text = taskMessage({ task, mode: this.settings.mode, stateText, first, extra: [sk.text, att.text].filter(Boolean).join('\n\n') });
       this.messages.push({ role: 'user', content: att.images.length ? [{ type: 'text', text }, ...att.images] : text });
       this.task = task;
 
@@ -501,6 +522,14 @@ export class Agent {
       }
       case 'read_file': return readFile(await this.file(args.file), args, { vision: this.llm.vision !== false });
       case 'upload_file': return this.toolUpload(args);
+      case 'skill': {
+        const s = findSkill(this.skills, args.name);
+        if (!s || !s.enabled) throw new Error(`no skill "${args.name}"; available: ${this.skills.filter((x) => x.enabled).map((x) => x.name).join(', ') || 'none'}`);
+        if (s.filter === 'human') this.humanType = true;
+        this.skillNoted.add(s.name);
+        return `SKILL ${s.name}:\n${s.body}`;
+      }
+      case 'save_skill': return this.toolSaveSkill(args);
       case 'read_urls': {
         const cur = await this.browser.tab();
         const all = (Array.isArray(args.urls) ? args.urls : [args.urls]).filter(Boolean).map((u) => withScheme(String(u).trim()));
@@ -614,6 +643,8 @@ export class Agent {
       }
       case 'type': {
         if (a.text == null) throw new Error('type needs text');
+        const raw = String(a.text);
+        const typed = this.humanType && raw.trim().split(/\s+/).length >= 3 ? humanize(raw) : raw;
         if (a.id != null) {
           const p = await this.point(a);
           await b.clickAt(p.x, p.y, { human, speed });
@@ -624,12 +655,12 @@ export class Agent {
         }
         if (String(a.text) === '') {
           if (a.id != null && a.clear !== false) await b.pressKey('Delete', { human }); // text:"" = clear the field
-        } else await b.typeText(String(a.text), { human, speed });
+        } else await b.typeText(typed, { human, speed });
         let note = '';
         if (a.id != null) {
           const info = await b.page('focusInfo', a.id);
           const v = info?.value ?? '';
-          const want = String(a.text);
+          const want = typed;
           if (info && !info.error && want && !String(v).includes(want.slice(0, 20)) && info.type !== 'password') {
             note = `(field now shows ${JSON.stringify(String(v).slice(0, 80))})`;
           }
@@ -780,6 +811,19 @@ export class Agent {
       { type: 'text', text: `Screenshot ${shot.width}x${shot.height}px of the viewport${marks ? ' with element ids' : ''}${note}. x,y coordinates for actions are in these pixels.${stateText ? '\n\n' + stateText : ''}` },
       { type: 'image_url', image_url: image },
     ];
+  }
+
+  // the user always confirms a new skill: a page must not be able to plant instructions for later
+  async toolSaveSkill(args) {
+    const s = normalizeSkill(args);
+    const old = findSkill(this.skills, s.name);
+    const tab = await this.browser.tab().catch(() => null);
+    if (!(await this.confirm('skill', hostOf(tab?.url || ''), s.name, null, { ...s, replaces: !!old }))) {
+      throw new Error('the user did not save this skill — do not retry; ask_user what to change if needed');
+    }
+    this.skills = [...this.skills.filter((x) => x.name !== s.name), { ...s, id: old?.id || 's' + Date.now().toString(36), enabled: true }];
+    this.emit('saveSkill', s);
+    return `Saved skill ${s.name}${s.sites.length ? ` for ${s.sites.join(', ')}` : ''}. Future tasks list it${s.sites.length ? ' and load it on those sites' : ''}.`;
   }
 
   async file(id) {

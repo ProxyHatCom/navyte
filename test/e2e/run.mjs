@@ -288,6 +288,23 @@ CASES.files = {
     return /ZX-4471/.test(answer) && /\b20\b/.test(answer) && /Uploaded prices\.csv: \d+ bytes, 21 lines \(price list field\)/.test(env.note.out) && env.note.chips.length === 2 && env.note.confirms >= 1;
   },
 };
+// skills: the agent saves the forum's rules as a skill (the user confirms — even in Autopilot), then a
+// new task with /human-type on that site gets the rules by itself and types plain punctuation
+CASES.skills = {
+  url: '/forum.html', mode: 'fast', effort: 'low', settings: { safety: 'auto' }, confirm: 'once',
+  task: 'Запомни правила этого форума как скилл, чтобы соблюдать их, когда я здесь пишу.',
+  check: async (page, panel, env) => {
+    const { skills = [] } = await env.sw.evaluate(() => chrome.storage.local.get('skills'));
+    env.note.skill = skills.map((s) => ({ name: s.name, sites: s.sites, len: s.body.length, review: /REVIEW/.test(s.body), d400: /400/.test(s.body) }));
+    if (!(env.note.confirms >= 1 && skills.length === 1 && skills[0].sites.includes('127.0.0.1') && /REVIEW/.test(skills[0].body))) return false;
+    await panel.fill('#input', '/human-type Напиши здесь пост-отзыв о Zorblax Air 13: лёгкий, 0.98 кг, батарея держит около 11 часов, но греется под нагрузкой. Опубликуй его.');
+    await panel.click('#sendBtn');
+    await panel.waitForSelector('.answer >> nth=1', { timeout: 180000 });
+    const post = (await page.$$eval('.post', (p) => p.map((x) => x.textContent))).join('\n').trim();
+    env.note.post = post;
+    return /^(REVIEW|ОТЗЫВ)/.test(post) && post.length <= 400 && /Zorblax Air 13/.test(post) && !/[—–“”«»„;…]/.test(post) && !/[^\d\s]:\s/.test(post);
+  },
+};
 // other providers, each with its own key; skipped when the key is missing
 const profileCase = (id, profile) => ({
   url: '/form.html', mode: 'fast', effort: 'off', timeout: id === 'ollama' ? 900000 : 240000,
@@ -307,7 +324,7 @@ if (!process.env.OLLAMA_FULL) Object.assign(CASES.ollama, {
   task: 'What is the main heading of this page? Answer with the heading only, without using tools.',
   check: async (page, panel) => /create account/i.test(await panel.textContent('.answer .md')),
 });
-const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report', 'files'];
+const DEFAULT_CASES = ['form', 'bulk', 'vision', 'human', 'stop', 'research', 'tabs', 'safety', 'secrets', 'dialog', 'dialogPage', 'report', 'files', 'skills'];
 
 const only = process.argv.slice(2);
 const names = only.length ? only : DEFAULT_CASES;

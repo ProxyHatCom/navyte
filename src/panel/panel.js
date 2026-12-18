@@ -12,6 +12,7 @@ import { stripImages, toMarkdown, toText, fileName, listSessions, loadSession, s
 import { shapeAnswer } from './answer.js';
 import { readAttachment } from './files.js';
 import { filesBlock, size as fileSize } from '../agent/attach.js';
+import { allSkills, parseSlash, normalizeSkill, BUILTIN } from '../agent/skills.js';
 import * as store from './store.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,7 +24,7 @@ const DEFAULTS = {
   mode: 'fast', effort: 'low', maxSteps: 150, compactAt: 120000, humanSpeed: 1,
   visionDetail: 'low', shotWidth: 1280, followTab: true, engineIds: DEFAULT_ENGINE_IDS, customEngines: [],
   safety: 'ask', maxUsd: 0.5, blockSites: '', onlySites: '', trustedSites: [],
-  theme: 'system', lang: 'auto',
+  theme: 'system', lang: 'auto', skillsOff: [],
 };
 const MODES = ['fast', 'human', 'research'];
 const MODE_ICON = { fast: 'bolt', human: 'cursor', research: 'globe' };
@@ -37,6 +38,8 @@ let ui = null; // the run block being written
 let lastActs = [];
 let runPromise = null, savePromise = null;
 let atts = []; // files attached to the next message: {key, file, busy, att} (see attachments)
+let userSkills = []; // the user's skills (chrome.storage.local `skills`); built-ins are in agent/skills.js
+const skills = () => allSkills(userSkills, settings.skillsOff || []);
 const logPush = (e) => { if (sess) sess.log.push(e); };
 
 // ---------------------------------------------------------------- settings
@@ -315,6 +318,7 @@ function onEvent(type, d) {
       break;
     }
     case 'confirm': renderConfirm(d); break;
+    case 'saveSkill': upsertSkill(d); break;
     case 'confirmGone': confirmGone(d.ok); break;
     case 'trustSite': {
       if (d.host && !settings.trustedSites.includes(d.host)) { settings.trustedSites.push(d.host); saveSettings(); }
@@ -337,11 +341,12 @@ function renderPlan(steps) {
 function renderConfirm(d) {
   const host = d.host || t('thisPage');
   const label = d.kind === 'secret' ? t(d.label === 'card field' ? 'secret_card' : 'secret_password') : d.label;
-  const text = t('confirm_' + d.kind, { host, label });
+  const text = t(d.kind === 'skill' && d.detail?.replaces ? 'confirm_skillReplace' : 'confirm_' + d.kind, { host, label });
   const budget = d.kind === 'budget';
+  const sk = d.kind === 'skill' ? d.detail : null;
   const el = add(`<div class="c-title">${icon(budget ? 'alert' : 'shield')}<span>${esc(budget ? t('maxUsd').replace(/,.*$/, '') : t('confirmTitle'))}</span></div>
-    <div class="c-text">${esc(text)}</div>${d.kind === 'script' ? `<div class="c-code">${esc(d.label)}</div>` : ''}
-    <div class="c-acts">${budget
+    <div class="c-text">${esc(text)}</div>${d.kind === 'script' ? `<div class="c-code">${esc(d.label)}</div>` : ''}${sk ? `<div class="c-skill"><b>${esc(sk.description)}</b>${sk.sites?.length ? `<small>${esc(t('skillSitesList', { sites: sk.sites.join(', ') }))}</small>` : ''}<div class="c-code">${esc(sk.body)}</div></div>` : ''}
+    <div class="c-acts">${sk ? `<button class="btn primary small" data-a="once">${esc(t('skillSave'))}</button><button class="btn small" data-a="deny">${esc(t('skillDont'))}</button>` : budget
       ? `<button class="btn primary small" data-a="once">${esc(t('continue'))}</button><button class="btn small" data-a="deny">${esc(t('stopTask'))}</button>`
       : `<button class="btn primary small" data-a="once">${esc(t('allowOnce'))}</button><button class="btn small" data-a="task">${esc(t('allowTask'))}</button>${d.host ? `<button class="btn small" data-a="site">${esc(t('allowSite', { host: d.host }))}</button>` : ''}<button class="btn small danger" data-a="deny">${esc(t('deny'))}</button>`}</div>`, 'card confirm');
   setTitle(t('confirmTitle'));
@@ -586,6 +591,95 @@ function renderWelcome() {
 }
 $('#welcomeProviders').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) openProfile(null, b.dataset.p); };
 
+// ---------------------------------------------------------------- skills
+async function loadSkills() { userSkills = (await chrome.storage.local.get('skills')).skills || []; }
+const saveSkills = () => chrome.storage.local.set({ skills: userSkills });
+function upsertSkill(sk) {
+  const old = userSkills.find((x) => x.name === sk.name);
+  const now = Date.now();
+  const rec = { ...old, ...sk, id: old?.id || 's' + now.toString(36), enabled: old ? old.enabled !== false : true, created: old?.created || now, updated: now };
+  userSkills = [...userSkills.filter((x) => x !== old), rec];
+  saveSkills();
+  if (!$('#settings').hidden) renderSkills();
+  toast(t('skillSaved', { name: sk.name }));
+}
+function renderSkills() {
+  const rows = skills().map((k) => `<button class="prow${k.enabled ? '' : ' off'}" data-id="${esc(k.id)}"><span class="mark">${icon('wand')}</span><span class="t"><b>${esc(k.name)}${k.builtin ? ` <em>${esc(t('skillBuiltinTag'))}</em>` : ''}</b><small>${esc(k.sites?.length ? k.sites.join(', ') + ' · ' : '')}${esc(k.description)}</small></span>${k.enabled ? '' : `<span class="badge muted">${esc(t('vision_off'))}</span>`}<span class="go">${icon('chevronRight')}</span></button>`).join('');
+  $('#skillList').innerHTML = rows + `<button class="prow add" data-id="+"><span class="mark">${icon('plus')}</span><span class="t"><b>${esc(t('skillNew'))}</b></span></button>`;
+}
+$('#skillList').onclick = (e) => {
+  const b = e.target.closest('.prow');
+  if (b) openSkill(b.dataset.id === '+' ? null : skills().find((k) => k.id === b.dataset.id));
+};
+let editingSkill = null;
+function openSkill(k) {
+  editingSkill = k;
+  const builtin = !!k?.builtin;
+  $('#kTitle').textContent = k ? k.name : t('skillNew');
+  $('#kBuiltin').hidden = !builtin;
+  $('#kName').value = k?.name || '';
+  $('#kDesc').value = k?.description || '';
+  $('#kSites').value = (k?.sites || []).join('\n');
+  $('#kBody').value = k?.body || '';
+  for (const id of ['#kName', '#kDesc', '#kSites', '#kBody']) $(id).readOnly = builtin;
+  $('#kDel').hidden = !k || builtin;
+  $('#kDel').classList.remove('armed'); $('#kDel').textContent = t('delete');
+  $('#kErr').textContent = '';
+  const on = k ? k.enabled !== false : true;
+  seg($('#kOn'), on ? 'on' : 'off', () => {});
+  openSheet('skillSheet');
+}
+$('#kSave').onclick = () => {
+  const k = editingSkill;
+  const on = $('#kOn [aria-checked="true"]')?.dataset.v !== 'off';
+  if (k?.builtin) {
+    settings.skillsOff = on ? (settings.skillsOff || []).filter((x) => x !== k.id) : [...new Set([...(settings.skillsOff || []), k.id])];
+    saveSettings();
+  } else {
+    let sk;
+    try { sk = normalizeSkill({ name: $('#kName').value, description: $('#kDesc').value, sites: $('#kSites').value, body: $('#kBody').value }); } catch (e) { $('#kErr').textContent = e.message; return; }
+    const clash = userSkills.find((x) => x.name === sk.name && x.id !== k?.id);
+    if (clash) { $('#kErr').textContent = t('skillExists', { name: sk.name }); return; }
+    const now = Date.now();
+    const rec = { ...k, ...sk, id: k?.id || 's' + now.toString(36), enabled: on, created: k?.created || now, updated: now };
+    userSkills = [...userSkills.filter((x) => x.id !== rec.id), rec];
+    saveSkills();
+  }
+  renderSkills();
+  closeSheet($('#skillSheet'));
+};
+$('#kDel').onclick = (e) => {
+  const b = e.currentTarget;
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = t('sure'); return; }
+  b.classList.remove('armed'); b.textContent = t('delete');
+  userSkills = userSkills.filter((x) => x.id !== editingSkill?.id);
+  saveSkills();
+  renderSkills();
+  closeSheet($('#skillSheet'));
+};
+// "/" at the start of the input: pick a skill to use for this message
+const slashMenu = $('#slashMenu');
+function updateSlash() {
+  const m = input.value.match(/^\/([\p{L}\p{N}-]*)$/u);
+  const list = m ? skills().filter((k) => k.enabled && k.name.startsWith(m[1].toLowerCase())) : [];
+  if (!list.length) { if (isOpen(slashMenu)) closeFloat(slashMenu); return; }
+  slashMenu.innerHTML = list.map((k) => menuItem({ v: k.name, ico: 'wand', title: '/' + k.name, sub: k.description })).join('');
+  slashMenu.onclick = (e) => { const b = e.target.closest('.mi'); if (b) pickSlash(b.dataset.v); };
+  openFloat(slashMenu, $('#composer'), false);
+}
+function pickSlash(name) {
+  input.value = `/${name} `;
+  closeFloat(slashMenu);
+  autosize();
+  input.focus();
+}
+input.addEventListener('input', updateSlash);
+input.addEventListener('keydown', (e) => {
+  if (!isOpen(slashMenu) || e.isComposing) return;
+  if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopImmediatePropagation(); pickSlash($('.mi', slashMenu).dataset.v); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); $('.mi', slashMenu)?.focus(); }
+}, true);
+
 // ---------------------------------------------------------------- attachments
 // Files are read right away in the panel (nothing leaves the browser); on send they are stored in
 // IndexedDB with the chat, so the agent can read more of them later or upload them to a site.
@@ -705,7 +799,8 @@ async function submit() {
   if (!activeProfile(settings)) { toast(t('needModel')); return openProfile(null); }
   const tabId = await targetTabId();
   if (!tabId) return;
-  const task = text || t('attTask');
+  const slash = parseSlash(text, skills());
+  const task = (slash ? slash.rest : text) || t('attTask');
   input.value = ''; autosize();
   closeFloats();
   $$('.answer .next').forEach((n) => n.remove());
@@ -716,11 +811,12 @@ async function submit() {
   if (!agent) agent = makeAgent();
   settings.llm = currentLlm();
   agent.settings = settings;
+  agent.skills = skills();
   lastActs = [];
   ui = newRun();
   setTitle(t('reading'));
   setRunning(true);
-  runPromise = agent.run(task, tabId, { files }).catch((e) => { onEvent('done', { task, result: t('error', { msg: e.message }), success: false, ms: 0, usd: 0 }); });
+  runPromise = agent.run(task, tabId, { files, forced: slash ? [slash.skill] : [] }).catch((e) => { onEvent('done', { task, result: t('error', { msg: e.message }), success: false, ms: 0, usd: 0 }); });
 }
 
 // events of an agent that was abandoned (see stopAndWait) are dropped: it must not touch the new chat
@@ -812,6 +908,7 @@ function seg(el, value, onPick) {
 
 function fillSettings() {
   renderProfiles();
+  renderSkills();
   seg($('#safetySeg'), settings.safety, (v) => { settings.safety = v; $('#safetyHint').textContent = t('safetyHint_' + v); saveSettings(); });
   $('#safetyHint').textContent = t('safetyHint_' + settings.safety);
   $('#sMaxUsd').value = settings.maxUsd;
@@ -1267,6 +1364,7 @@ $('#histClear').onclick = async (e) => {
 // ---------------------------------------------------------------- init
 (async () => {
   await loadSettings();
+  await loadSkills();
   applyTheme();
   setLang(settings.lang);
   applyDom();
