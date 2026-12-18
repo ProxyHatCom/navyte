@@ -170,6 +170,10 @@ function toolLabel(name, args) {
   }
   if (name === 'plan') return t('tl_plan');
   if (name === 'ask_user') return t('tl_ask');
+  if (name === 'read_file') return args.find ? t('tl_fileFind', { q: String(args.find).slice(0, 40) }) : args.page != null ? t('tl_filePage', { n: args.page }) : t('tl_file');
+  if (name === 'upload_file') return t('tl_upload', { id: args.id != null ? `[${args.id}]` : '' });
+  if (name === 'skill') return t('tl_skill', { name: args.name || '' });
+  if (name === 'save_skill') return t('tl_saveSkill', { name: args.name || '' });
   return name;
 }
 
@@ -685,12 +689,13 @@ input.addEventListener('keydown', (e) => {
 // IndexedDB with the chat, so the agent can read more of them later or upload them to a site.
 const MAX_ATTS = 10;
 const attBox = $('#atts');
+const sizeLabel = (n) => (locale().startsWith('ru') ? fileSize(n).replace(/ B$/, ' Б').replace(/ KB$/, ' КБ').replace(/ MB$/, ' МБ') : fileSize(n));
 function renderAtts() {
   attBox.hidden = !atts.length;
   attBox.innerHTML = atts.map((a) => {
     const img = a.att?.kind === 'image' && a.att.images?.[0]?.url;
     const bad = a.att?.kind === 'binary';
-    const sub = a.busy ? t('attReading') : bad ? t('attNoText') : fileSize(a.file.size);
+    const sub = a.busy ? t('attReading') : bad ? t('attNoText') : sizeLabel(a.file.size);
     const tip = [a.file.name, a.att?.info, a.att?.note].filter(Boolean).join(' — ');
     return `<div class="att${a.busy ? ' busy' : ''}${bad ? ' warn' : ''}" title="${esc(tip)}"><span class="att-ico">${img ? `<img src="${img}" alt="">` : icon('file')}</span>`
       + `<span class="att-t"><b>${esc(a.file.name)}</b><small>${esc(sub)}</small></span>`

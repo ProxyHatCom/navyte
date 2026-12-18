@@ -79,16 +79,22 @@
         <small id="safetyHint"></small>
       </div>
       <div class="row col"><label class="line"><span data-i18n="maxUsd"></span><input class="num" id="sMaxUsd" type="number" min="0" step="0.05"></label><small data-i18n="maxUsdHint"></small></div>
+    </div>
+    <details class="adv sub">
+      <summary data-i18n="siteLists"></summary>
+      <div class="group">
       <label class="row col"><span data-i18n="blockSites"></span><textarea id="sBlock" rows="2" spellcheck="false" placeholder="mybank.com"></textarea><small data-i18n="blockSitesHint"></small></label>
       <label class="row col"><span data-i18n="onlySites"></span><textarea id="sOnly" rows="2" spellcheck="false"></textarea><small data-i18n="onlySitesHint"></small></label>
       <label class="row col"><span data-i18n="trustedSites"></span><textarea id="sTrusted" rows="2" spellcheck="false"></textarea><small data-i18n="trustedSitesHint"></small></label>
-    </div>
+      </div>
+    </details>
 
     <h3 data-i18n="sSkills"></h3>
     <div class="group" id="skillList"></div>
     <p class="hint below" data-i18n="skillsHint"></p>
 
-    <h3 data-i18n="sAgent"></h3>
+    <details class="adv sub">
+    <summary data-i18n="sAgent"></summary>
     <div class="group">
       <label class="row"><span data-i18n="maxSteps"></span><input class="num" id="sSteps" type="number" min="5" max="2000"></label>
       <label class="row"><span data-i18n="humanSpeed"></span><span class="range"><input id="sSpeed" type="range" min="0.5" max="3" step="0.25"><output id="sSpeedVal"></output></span></label>
@@ -97,6 +103,7 @@
       </label>
       <label class="row"><span data-i18n="compactAt"></span><input class="num" id="sCompact" type="number" min="20000" step="10000"></label>
     </div>
+    </details>
 
     <h3 data-i18n="engines"></h3>
     <div class="group" id="engineList"></div>
