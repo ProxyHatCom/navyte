@@ -7,6 +7,10 @@ Any model — DeepSeek, OpenAI, Claude, Gemini, OpenRouter, Ollama or your own s
 Every step shows what it cost.</p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/gohdhnffibblmncojckfafkeoabgpmkk"><img src="https://img.shields.io/chrome-web-store/v/gohdhnffibblmncojckfafkeoabgpmkk" alt="Chrome Web Store"></a>
+</p>
+
+<p align="center">
   <a href="../../releases/latest">Download</a> ·
   <a href="#install">Install</a> ·
   <a href="#models">Models</a> ·
@@ -32,12 +36,12 @@ Navyte lives in Chrome's side panel. Tell it what to do — *"archive all 500 me
 
 ## Install
 
-**From a release (now):**
+**[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/gohdhnffibblmncojckfafkeoabgpmkk)** — click **Add to Chrome**.
+
+**From a release (zip):**
 1. Download `navyte-x.y.z.zip` from [Releases](../../releases/latest) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder.
 3. Click the Navyte icon in the toolbar (or press <kbd>Alt</kbd>+<kbd>D</kbd>) — the side panel opens. Pick a model provider and paste your key.
-
-**Chrome Web Store:** coming soon.
 
 Works in Chrome 116+ and Chromium browsers with the side panel API (Edge, Brave).
 

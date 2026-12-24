@@ -7,6 +7,10 @@
 У каждого шага видна цена.</p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/gohdhnffibblmncojckfafkeoabgpmkk"><img src="https://img.shields.io/chrome-web-store/v/gohdhnffibblmncojckfafkeoabgpmkk" alt="Chrome Web Store"></a>
+</p>
+
+<p align="center">
   <a href="../../releases/latest">Скачать</a> ·
   <a href="#установка">Установка</a> ·
   <a href="#модели">Модели</a> ·
@@ -32,12 +36,12 @@ Navyte живёт в боковой панели Chrome. Скажите, что 
 
 ## Установка
 
-**Из релиза (сейчас):**
+**[Установить из Chrome Web Store](https://chromewebstore.google.com/detail/gohdhnffibblmncojckfafkeoabgpmkk)** — нажмите **Установить**.
+
+**Из релиза (zip):**
 1. Скачайте `navyte-x.y.z.zip` в [Releases](../../releases/latest) и распакуйте.
 2. Откройте `chrome://extensions`, включите **Режим разработчика**, нажмите **Загрузить распакованное** и выберите распакованную папку.
 3. Нажмите значок Navyte на панели (или <kbd>Alt</kbd>+<kbd>D</kbd>) — откроется боковая панель. Выберите провайдера модели и вставьте ключ.
-
-**Chrome Web Store:** скоро.
 
 Работает в Chrome 116+ и в Chromium-браузерах с боковой панелью (Edge, Brave).
 
